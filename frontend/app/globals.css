@@ -188,6 +188,74 @@ html:has(.manage-drawer[open]) {
   overflow: hidden;
 }
 
+/* หน้าต่างเพิ่มรายการ: เข้า 200ms ลอยขึ้นจาก 6px ออกเร็วกว่า 150ms */
+.entry-dialog {
+  opacity: 0;
+  transform: translateY(6px) scale(0.98);
+  transition:
+    opacity 150ms ease-in,
+    transform 150ms ease-in,
+    overlay 150ms allow-discrete,
+    display 150ms allow-discrete;
+}
+.entry-dialog[open] {
+  opacity: 1;
+  transform: none;
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+}
+@starting-style {
+  .entry-dialog[open] {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+.entry-dialog::backdrop {
+  background-color: rgb(35 31 32 / 0);
+  transition:
+    background-color 150ms ease-in,
+    overlay 150ms allow-discrete,
+    display 150ms allow-discrete;
+}
+.entry-dialog[open]::backdrop {
+  background-color: rgb(35 31 32 / 0.4);
+  transition-duration: 200ms;
+}
+@starting-style {
+  .entry-dialog[open]::backdrop {
+    background-color: rgb(35 31 32 / 0);
+  }
+}
+/* ปุ่มเพิ่มรายการติดขอบล่างของหน้าต่างเสมอ ไม่ต้องเลื่อนหา */
+.entry-dialog-body form > :last-child {
+  position: sticky;
+  bottom: 0;
+  margin-inline: -1rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--color-line-soft);
+  background: var(--color-surface);
+}
+@media (min-width: 40rem) {
+  .entry-dialog-body form > :last-child {
+    margin-inline: -1.5rem;
+    padding-inline: 1.5rem;
+  }
+}
+:root:has(.entry-dialog[open]) {
+  overflow: hidden;
+}
+
+/* ช่องที่ขึ้นมาหลังเลือกประเภทงาน */
+@keyframes entry-step-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.entry-step {
+  animation: entry-step-in 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
 /* ผู้ใช้ที่ตั้งค่า reduce motion จะไม่เจอ animation ใด ๆ */
 @media (prefers-reduced-motion: reduce) {
   *,

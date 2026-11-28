@@ -1,19 +1,16 @@
 'use client';
 
 import { ChevronRight, Plus, X } from 'lucide-react';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
 import { secondaryButtonClass } from '@/components/manage/ui';
 
-function reducedMotion() {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
-
 /**
  * One rubric category of a sheet: a header row (number, name, line count, score bar against the
- * cap) that opens the category's lines, and a "เพิ่มรายการ" button on the header itself, so adding
- * a line never needs the category opened first. The add form and the lines stay mounted while
- * closed (inert), so whatever was typed survives closing and reopening.
+ * cap) that opens the category's lines, and a "เพิ่มรายการ" button on the header itself that opens
+ * the add form in a modal. The form stays mounted while the modal is closed, so whatever was typed
+ * survives closing and reopening; once a line is added (the count goes up) the modal closes and
+ * the row opens on the new line.
  */
 export function SheetCategory({
   code,
@@ -44,20 +41,29 @@ export function SheetCategory({
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const addRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const pressedOn = useRef<EventTarget | null>(null);
   const bodyId = useId();
+  const titleId = useId();
+
+  // A line was added: close the modal and show the row with the new line
+  const [seenCount, setSeenCount] = useState(count);
+  if (count !== seenCount) {
+    setSeenCount(count);
+    if (count > seenCount) setOpen(true);
+  }
+  const lastCount = useRef(count);
+  useEffect(() => {
+    if (count > lastCount.current) dialogRef.current?.close();
+    lastCount.current = count;
+  }, [count]);
 
   function startAdding() {
-    setOpen(true);
-    setAdding(true);
-    // after the panel opens: bring the form into view and put the cursor in its first field
-    requestAnimationFrame(() => {
-      const panel = addRef.current;
-      if (!panel) return;
-      panel.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'instant' : 'smooth' });
-      panel.querySelector<HTMLElement>('select, input, textarea')?.focus({ preventScroll: true });
-    });
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    dialog.showModal();
+    // the first choice of the form, not the close button
+    dialog.querySelector<HTMLElement>('form input:not([type="hidden"]), form select, form textarea')?.focus();
   }
 
   return (
@@ -140,26 +146,56 @@ export function SheetCategory({
       >
         <div className="min-h-0 overflow-hidden">
           <div className="space-y-4 border-t border-line-soft p-3 sm:p-4">
-            {addForm ? (
-              <div ref={addRef} hidden={!adding} className="rounded-xl border border-brand/25 bg-brand-soft/40 p-4">
-                <div className="mb-3 flex items-center justify-between gap-3">
-                  <p className="text-sm font-semibold text-ink">เพิ่มรายการในหมวด {name}</p>
-                  <button
-                    type="button"
-                    onClick={() => setAdding(false)}
-                    aria-label="ปิดฟอร์มเพิ่มรายการ"
-                    className="grid size-8 place-items-center rounded-lg text-ink-muted transition-colors hover:bg-surface hover:text-ink"
-                  >
-                    <X aria-hidden size={16} strokeWidth={1.75} />
-                  </button>
-                </div>
-                {addForm}
-              </div>
-            ) : null}
             {children}
           </div>
         </div>
       </div>
+
+      {addForm ? (
+        <dialog
+          ref={dialogRef}
+          aria-labelledby={titleId}
+          onPointerDown={(event) => {
+            pressedOn.current = event.target;
+          }}
+          onClick={(event) => {
+            // a click on the backdrop (the dialog itself, outside its panel) closes it; a drag
+            // that started inside the form and ended outside does not
+            if (event.target === event.currentTarget && pressedOn.current === event.currentTarget) {
+              event.currentTarget.close();
+            }
+          }}
+          className="entry-dialog m-auto max-h-[calc(100dvh-1.5rem)] w-[min(44rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-line bg-surface p-0 text-ink shadow-[0_24px_64px_-16px_rgb(0_0_0/0.3)]"
+        >
+          <div className="flex max-h-[inherit] flex-col">
+            <div className="flex items-center gap-3 border-b border-line-soft px-4 py-3 sm:px-6 sm:py-4">
+              <span
+                aria-hidden
+                className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-soft text-sm font-semibold text-brand tabular-nums"
+              >
+                {code}
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2 id={titleId} className="text-base font-semibold text-ink">
+                  เพิ่มรายการในหมวด {name}
+                </h2>
+                <p className="text-xs text-ink-muted tabular-nums">
+                  {count === 0 ? 'ยังไม่มีรายการในหมวดนี้' : `มีแล้ว ${count} รายการ`} · คะแนน {score} / {cap}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => dialogRef.current?.close()}
+                aria-label="ปิดหน้าต่างเพิ่มรายการ"
+                className="grid size-10 shrink-0 place-items-center rounded-lg text-ink-muted transition-colors hover:bg-line-soft hover:text-ink"
+              >
+                <X aria-hidden size={18} strokeWidth={1.75} />
+              </button>
+            </div>
+            <div className="entry-dialog-body overflow-y-auto overscroll-contain px-4 pt-5 sm:px-6">{addForm}</div>
+          </div>
+        </dialog>
+      ) : null}
     </li>
   );
 }
