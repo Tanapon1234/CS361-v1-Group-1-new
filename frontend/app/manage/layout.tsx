@@ -87,8 +87,8 @@ export default async function ManageLayout({ children }: { children: ReactNode }
   return (
     <div>
       <CurrentUserBar />
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-8 lg:py-10">
-        <aside className="mb-6 lg:mb-0">
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8 lg:py-10">
+        <aside className="mb-6 lg:mb-0 lg:border-r lg:border-line lg:pr-4">
           <ManageSidebar
             access={{
               assess: mayAssess(me),
