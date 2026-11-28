@@ -219,7 +219,7 @@ export function RoundSheetList({
                 <FocusTitle roundId={round.id}>{round.name_th}</FocusTitle>
               </h3>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                <RoundStatusMark status={state} live />
+                <RoundStatusMark status={state} />
                 <FocusMark roundId={round.id} />
                 <Link
                   href={`/manage/rounds/${round.id}/criteria`}

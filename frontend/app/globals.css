@@ -172,27 +172,6 @@ body {
   animation-delay: var(--d, 0ms);
 }
 
-/* จุดสถานะ "เปิดรับ" ในรายการรอบของอาจารย์: วงจาง ๆ ขยายออกช้า ๆ บอกว่ารอบยังรับอยู่ */
-@keyframes status-live {
-  0% {
-    transform: scale(1);
-    opacity: 0.55;
-  }
-  70%,
-  100% {
-    transform: scale(3);
-    opacity: 0;
-  }
-}
-.status-live::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 9999px;
-  background: inherit;
-  animation: status-live 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
-}
-
 /* ป้าย "กำลังดูอยู่ด้านบน" ในแถวรอบที่แผงด้านบนกำลังแสดง: เลื่อนเข้าจากซ้ายเล็กน้อย */
 @keyframes focus-mark-in {
   from {
