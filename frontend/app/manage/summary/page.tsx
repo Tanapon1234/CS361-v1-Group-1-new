@@ -19,11 +19,12 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
-import { createSubmission } from '@/app/manage/actions/workload';
+import { createSubmission, finishEvidenceUpload, startEvidenceUpload } from '@/app/manage/actions/workload';
 import { ActionForm } from '@/components/manage/action-form';
 import { RoundChart, RoundChartLegend } from '@/components/manage/round-chart';
 import { SummaryFilters } from '@/components/manage/summary-filters';
 import { CategoryMatrix } from '@/components/manage/category-matrix';
+import { EvidenceAttach } from '@/components/manage/evidence-attach';
 import { CreditSlots, ScoreRing } from '@/components/manage/summary-parts';
 import {
   EmptyNote,
@@ -40,7 +41,7 @@ import {
 import { canCreateSubmission } from '@/lib/auth/permissions';
 import { getLecturerWork, getMe, settle } from '@/lib/backend/api';
 import { currentLecturerId } from '@/lib/backend/client';
-import { VERIFICATION_LABEL, formatDate, formatNumber, formatScore } from '@/lib/backend/labels';
+import { EDITABLE_STATUSES, VERIFICATION_LABEL, formatDate, formatNumber, formatScore } from '@/lib/backend/labels';
 import {
   type SummaryFilters as Filters,
   categoriesOf,
@@ -533,18 +534,23 @@ function RoundEntries({ work, round }: { work: LecturerWork; round: WorkRound })
   const entries = groups.flatMap((g) => g.entries);
   const withoutEvidence = entries.filter((e) => e.evidence_count === 0).length;
   const scoreOf = new Map(round.submission.categories.map((c) => [c.code, c]));
+  // Files can be attached here while the sheet still takes changes, like on the sheet itself:
+  // the round is open and the sheet is a draft or was returned
+  const canAttach = round.is_open && EDITABLE_STATUSES.includes(round.submission.status);
 
   return (
     <Card
       title={`รายการในใบ รอบ ${roundLabel(round)}`}
       description={
         entries.length > 0
-          ? `${entries.length} รายการ${withoutEvidence > 0 ? ` · ยังไม่มีไฟล์หลักฐาน ${withoutEvidence}` : ' · มีไฟล์หลักฐานครบ'}`
+          ? `${entries.length} รายการ${withoutEvidence > 0 ? ` · ยังไม่มีไฟล์หลักฐาน ${withoutEvidence}` : ' · มีไฟล์หลักฐานครบ'}${
+              canAttach ? ' · แนบไฟล์ได้จากที่นี่จนกว่าจะส่งใบ' : ' · ใบส่งแล้วหรือรอบปิดแล้ว แนบเพิ่มไม่ได้'
+            }`
           : undefined
       }
       action={
         <Link href={sheetHref} className={linkClass}>
-          แก้ไขในใบ
+          {canAttach ? 'แก้ไขในใบ' : 'เปิดใบ'}
         </Link>
       }
     >
@@ -597,7 +603,9 @@ function RoundEntries({ work, round }: { work: LecturerWork; round: WorkRound })
                     {group.entries.map((entry) => (
                       <li
                         key={entry.entry_id}
-                        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-t border-line-soft px-3 py-2.5 first:border-t-0"
+                        className={`grid items-center gap-x-3 border-t border-line-soft px-3 py-2.5 first:border-t-0 ${
+                          canAttach ? 'grid-cols-[minmax(0,1fr)_auto_auto]' : 'grid-cols-[minmax(0,1fr)_auto]'
+                        }`}
                       >
                         <div className="min-w-0">
                           <p className="truncate text-sm text-ink" title={entry.title || entry.item_label_th}>
@@ -609,7 +617,7 @@ function RoundEntries({ work, round }: { work: LecturerWork; round: WorkRound })
                               {entry.title ? entry.item_label_th : entry.section_name_th}
                             </span>
                             {entry.evidence_count === 0 ? (
-                              <span className="inline-flex items-center gap-1 text-brand">
+                              <span className={`inline-flex items-center gap-1 ${canAttach ? '' : 'text-brand'}`}>
                                 <FileWarning aria-hidden size={12} strokeWidth={1.75} />
                                 ไม่มีหลักฐาน
                               </span>
@@ -622,6 +630,13 @@ function RoundEntries({ work, round }: { work: LecturerWork; round: WorkRound })
                           </p>
                         </div>
                         <p className="text-sm font-medium text-ink tabular-nums">{formatScore(entry.score)}</p>
+                        {canAttach ? (
+                          <EvidenceAttach
+                            startAction={startEvidenceUpload.bind(null, entry.entry_id)}
+                            finishAction={finishEvidenceUpload}
+                            hasFiles={entry.evidence_count > 0}
+                          />
+                        ) : null}
                       </li>
                     ))}
                   </ul>
