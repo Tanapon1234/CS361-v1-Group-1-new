@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-import { RoundStatusMark, roundStatusRail } from '@/components/manage/round-status';
+import { RoundStatusMark } from '@/components/manage/round-status';
 import type { RoundStatus } from '@/components/manage/round-status';
 import { EmptyNote, StatusBadge, buttonClass } from '@/components/manage/ui';
 import type { EvaluationRound, Submission } from '@/types/backend';
@@ -31,41 +31,38 @@ export function HeadReviewRounds({
   const ordered = [...byRound.entries()].sort(([a], [b]) => b - a);
 
   return (
-    <ul className="space-y-5">
+    <div className="space-y-8">
       {ordered.map(([roundId, items]) => {
         const found = rounds.find(({ round }) => round.id === roundId);
         return (
-          <li
-            key={roundId}
-            className={`overflow-hidden rounded-2xl border border-line bg-surface ${found ? roundStatusRail(found.state) : 'border-l-4 border-l-zinc-300'}`}
-          >
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-5 pt-5 pb-3">
+          <section key={roundId} aria-label={found?.round.name_th ?? `รอบ #${roundId}`}>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-2">
               <h3 className="text-base font-semibold text-ink">{found?.round.name_th ?? `รอบ #${roundId}`}</h3>
               {found ? <RoundStatusMark status={found.state} /> : null}
+              <span className="text-[13px] text-ink-muted tabular-nums">รอคุณตรวจ {items.length} ใบ</span>
             </div>
-            <p className="px-5 pb-3 text-[13px] text-ink-muted">รอคุณตรวจ {items.length} ใบ</p>
-            <ul className="divide-y divide-line-soft border-t border-line-soft bg-surface-alt">
+            <ul className="divide-y divide-line border-y border-line">
               {items.map(({ submission, lecturerName, noReviewer }) => (
-                <li key={submission.id} className="space-y-3 px-5 py-4">
-                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-                    <p className="font-semibold text-ink">{lecturerName}</p>
-                    <StatusBadge status={submission.status} />
+                <li key={submission.id} className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3.5">
+                  <div className="min-w-0 flex-1 basis-48">
+                    <p className="font-medium text-ink">{lecturerName}</p>
+                    {noReviewer ? (
+                      <p className="text-[13px] text-ink-muted">รอบนี้ไม่มีผู้ตรวจ หัวหน้าสาขาตรวจแทน</p>
+                    ) : null}
                   </div>
-                  {noReviewer ? (
-                    <p className="text-[13px] text-ink-muted">รอบนี้ไม่มีผู้ตรวจ หัวหน้าสาขาตรวจแทน</p>
-                  ) : null}
+                  <StatusBadge status={submission.status} />
                   <Link
                     href={`/manage/submissions/${submission.id}`}
-                    className={`${buttonClass} min-h-11 w-full px-4 sm:w-auto`}
+                    className={`${buttonClass} w-full whitespace-nowrap sm:w-auto`}
                   >
                     ตรวจใบนี้
                   </Link>
                 </li>
               ))}
             </ul>
-          </li>
+          </section>
         );
       })}
-    </ul>
+    </div>
   );
 }
