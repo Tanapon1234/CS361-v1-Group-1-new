@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import { ACTION_SUCCESS_EVENT } from '@/components/manage/form-dialog';
 import { buttonClass, dangerButtonClass, secondaryButtonClass } from '@/components/manage/ui';
 
 export type ActionState = { ok: boolean; message: string } | null;
@@ -58,7 +59,10 @@ export function ActionForm({
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
-    if (state?.ok && resetOnSuccess) formRef.current?.reset();
+    if (!state?.ok) return;
+    if (resetOnSuccess) formRef.current?.reset();
+    // a FormDialog around the form closes on this
+    formRef.current?.dispatchEvent(new CustomEvent(ACTION_SUCCESS_EVENT, { bubbles: true }));
   }, [state, resetOnSuccess]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -100,7 +104,7 @@ export function ActionForm({
   return (
     <form ref={formRef} onSubmit={submit} className={className}>
       {children}
-      <div className="flex flex-wrap items-center gap-3">
+      <div data-submit-row className="flex flex-wrap items-center gap-3">
         {button}
         {message}
       </div>

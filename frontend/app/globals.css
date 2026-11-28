@@ -227,7 +227,7 @@ html:has(.manage-drawer[open]) {
   }
 }
 /* ปุ่มเพิ่มรายการติดขอบล่างของหน้าต่างเสมอ ไม่ต้องเลื่อนหา */
-.entry-dialog-body form > :last-child {
+.entry-dialog-body [data-submit-row] {
   position: sticky;
   bottom: 0;
   margin-inline: -1rem;
@@ -236,7 +236,7 @@ html:has(.manage-drawer[open]) {
   background: var(--color-surface);
 }
 @media (min-width: 40rem) {
-  .entry-dialog-body form > :last-child {
+  .entry-dialog-body [data-submit-row] {
     margin-inline: -1.5rem;
     padding-inline: 1.5rem;
   }
