@@ -2,7 +2,7 @@ import Link from 'next/link';
 
 import { RoundStatusMark } from '@/components/manage/round-status';
 import type { RoundStatus } from '@/components/manage/round-status';
-import { EmptyNote, StatusBadge, buttonClass, secondaryButtonClass } from '@/components/manage/ui';
+import { EmptyNote, StatusBadge, buttonClass, rowHoverClass, secondaryButtonClass } from '@/components/manage/ui';
 import type { EvaluationRound, MyReviewAssignment } from '@/types/backend';
 
 /**
@@ -45,7 +45,7 @@ export function ReviewRounds({
                 const toReview = person.submission_status === 'submitted' && !closed;
                 const open = person.submission_id && person.submission_status !== 'draft';
                 return (
-                  <li key={person.reviewee_id} className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3.5">
+                  <li key={person.reviewee_id} className={`${rowHoverClass} flex flex-wrap items-center gap-x-6 gap-y-2 py-3.5`}>
                     <div className="min-w-0 flex-1 basis-48">
                       <p className="font-medium text-ink">{person.reviewee_name_th}</p>
                       {open ? null : (

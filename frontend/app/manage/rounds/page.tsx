@@ -5,13 +5,22 @@ import { createRound } from '@/app/manage/actions/workload';
 import { ActionForm } from '@/components/manage/action-form';
 import { RoundsRubricTabs } from '@/components/manage/rounds-rubric-tabs';
 import { RoundFields } from '@/components/manage/round-fields';
-import { Badge, EmptyNote, Notice, PageHeader, Section, StatusBadge, Table, Td, linkClass } from '@/components/manage/ui';
+import { RoundStatusMark } from '@/components/manage/round-status';
+import type { RoundStatus } from '@/components/manage/round-status';
+import type { EvaluationRound } from '@/types/backend';
+import { EmptyNote, Notice, PageHeader, Section, StatusBadge, Table, Td, linkClass } from '@/components/manage/ui';
 import { canManage, isAdmin, isLecturerOnly } from '@/lib/auth/permissions';
 import { listRounds, listRubricVersions, listSubmissions } from '@/lib/backend/api';
 import { getCurrentUser } from '@/lib/backend/client';
 import { formatDate, formatDateTime } from '@/lib/backend/labels';
 
 export const metadata: Metadata = { title: 'รอบประเมิน' };
+
+/** Open, open but past its deadline, or closed: the same three states as the lecturer's list */
+function roundState(round: EvaluationRound): RoundStatus {
+  if (!round.is_open) return 'closed';
+  return round.submit_due_at && new Date(round.submit_due_at) < new Date() ? 'overdue' : 'open';
+}
 
 export default async function RoundsPage() {
   const [rounds, versions, me] = await Promise.all([
@@ -65,11 +74,7 @@ export default async function RoundsPage() {
                 </Td>
                 <Td>{formatDateTime(round.submit_due_at)}</Td>
                 <Td>
-                  {round.is_open ? (
-                    <Badge className="border-emerald-200 bg-emerald-50 text-emerald-800">เปิดกรอก</Badge>
-                  ) : (
-                    <Badge>ปิด</Badge>
-                  )}
+                  <RoundStatusMark status={roundState(round)} />
                 </Td>
                 <Td>
                   <Link href={`/manage/rounds/${round.id}/criteria`} className={linkClass}>

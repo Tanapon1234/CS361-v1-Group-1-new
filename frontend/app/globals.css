@@ -92,6 +92,97 @@ body {
     background: rgb(35 31 32 / 0);
   }
 }
+/* วงแหวนคะแนนในแผง "ต้องทำตอนนี้" (components/manage/next-task.tsx): กวาดเข้าครั้งเดียวตอนโหลด */
+@keyframes score-ring-fill {
+  from {
+    stroke-dashoffset: var(--ring-from);
+  }
+}
+.score-ring {
+  animation: score-ring-fill 900ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+
+/* เส้นขั้นตอนของใบในแผง "ต้องทำตอนนี้" (SheetTrack ใน round-sheet-list.tsx):
+   เส้นวิ่งเติมจากขั้นแรกถึงขั้นปัจจุบัน แล้วจุดขั้นปัจจุบันกระเพื่อมครั้งเดียว ใช้ transform/opacity เท่านั้น */
+@keyframes sheet-track-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+.sheet-track-fill {
+  animation: sheet-track-fill 600ms cubic-bezier(0.23, 1, 0.32, 1) 150ms backwards;
+}
+@keyframes sheet-track-ripple {
+  from {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  to {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+.sheet-track-ripple {
+  opacity: 0;
+  animation: sheet-track-ripple 900ms cubic-bezier(0.23, 1, 0.32, 1) 650ms backwards;
+}
+
+/* แถวรอบประเมิน (RoundSheetList): แถวค่อย ๆ ลงตำแหน่งทีละแถว ห่างกันแถวละ 60ms */
+@keyframes round-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.round-row {
+  animation: round-row-in 320ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+
+/* ตัวเลขวันที่เหลือนับขึ้นจากศูนย์ครั้งเดียว: ใช้ @property ให้ตัวแปรจำนวนเต็มเคลื่อนได้ แล้วแสดงผ่าน counter */
+@property --count {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 0;
+}
+@keyframes count-up {
+  from {
+    --count: 0;
+  }
+}
+.count-up {
+  --count: var(--to);
+  counter-reset: days var(--count);
+  animation: count-up 900ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 60ms + 120ms);
+}
+.count-up::after {
+  content: counter(days);
+}
+
+/* แถบสี่ช่องของใบ: เติมทีละช่องจากซ้าย */
+@keyframes meter-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+.meter-fill {
+  transform-origin: left;
+  animation: meter-fill 380ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+  animation-delay: var(--d, 0ms);
+}
+
+/* ป้าย "กำลังดูอยู่ด้านบน" ในแถวรอบที่แผงด้านบนกำลังแสดง: เลื่อนเข้าจากซ้ายเล็กน้อย */
+@keyframes focus-mark-in {
+  from {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+}
+.focus-mark {
+  animation: focus-mark-in 220ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
 /* หน้าหลังไม่เลื่อนตามตอนเปิดลิ้นชัก */
 html:has(.manage-drawer[open]) {
   overflow: hidden;
