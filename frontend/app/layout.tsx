@@ -1,23 +1,25 @@
 import type { Metadata, Viewport } from "next";
-import { Noto_Sans_Thai, Plus_Jakarta_Sans } from "next/font/google";
+import localFont from "next/font/local";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 
-// Latin uses Plus Jakarta Sans per design #30; Thai text falls back to Noto Sans Thai
-const plusJakarta = Plus_Jakarta_Sans({
+// Latin uses Plus Jakarta Sans per design #30; Thai text falls back to Noto Sans Thai.
+// Both are variable fonts (SIL Open Font License, see app/fonts) bundled with the app, so a
+// build never downloads fonts from Google.
+const plusJakarta = localFont({
+  src: "./fonts/PlusJakartaSans-latin-variable.woff2",
   variable: "--font-plus-jakarta",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
+  weight: "200 800",
   display: "swap",
 });
 
-const notoSansThai = Noto_Sans_Thai({
+const notoSansThai = localFont({
+  src: "./fonts/NotoSansThai-thai-variable.woff2",
   variable: "--font-noto-thai",
-  subsets: ["thai", "latin"],
-  weight: ["400", "500", "600", "700"],
+  weight: "100 900",
   display: "swap",
 });
 
