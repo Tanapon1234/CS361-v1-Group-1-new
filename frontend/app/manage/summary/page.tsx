@@ -7,8 +7,8 @@ import {
   ChevronDown,
   CircleCheck,
   Crown,
-  FileWarning,
   Minus,
+  Lock,
   Paperclip,
   Scissors,
   TrendingDown,
@@ -24,7 +24,7 @@ import { ActionForm } from '@/components/manage/action-form';
 import { RoundChart, RoundChartLegend } from '@/components/manage/round-chart';
 import { SummaryFilters } from '@/components/manage/summary-filters';
 import { CategoryMatrix, CategoryMatrixKey } from '@/components/manage/category-matrix';
-import { EvidenceAttach } from '@/components/manage/evidence-attach';
+import { SummaryEntryRow } from '@/components/manage/evidence-attach';
 import { CreditSlots, ScoreRing } from '@/components/manage/summary-parts';
 import {
   EmptyNote,
@@ -41,7 +41,14 @@ import {
 import { canCreateSubmission } from '@/lib/auth/permissions';
 import { getLecturerWork, getMe, settle } from '@/lib/backend/api';
 import { currentLecturerId } from '@/lib/backend/client';
-import { EDITABLE_STATUSES, VERIFICATION_LABEL, formatDate, formatNumber, formatScore } from '@/lib/backend/labels';
+import {
+  EDITABLE_STATUSES,
+  SUBMISSION_STATUS_LABEL,
+  VERIFICATION_LABEL,
+  formatDate,
+  formatNumber,
+  formatScore,
+} from '@/lib/backend/labels';
 import {
   type SummaryFilters as Filters,
   categoriesOf,
@@ -185,7 +192,7 @@ export default async function WorkSummaryPage({
           </section>
 
           <div
-            className={`grid items-start gap-6 ${hasPublications ? 'lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]' : ''}`}
+            className={`grid grid-cols-[minmax(0,1fr)] items-start gap-6 ${hasPublications ? 'lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]' : ''}`}
           >
             <RoundEntries work={work} round={round} />
             <RoundPublications work={work} round={round} />
@@ -324,9 +331,19 @@ function RoundVerdict({ round, previous, mayCreate }: { round: WorkRound; previo
               </p>
 
               <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-line-soft">
-                <Figure label="คะแนนหลังตัดเพดาน">
+                <Figure
+                  label="คะแนนที่นับ จากคะแนนเต็ม"
+                  note={
+                    <span className="block text-xs text-ink-muted tabular-nums">
+                      เกณฑ์ขั้นต่ำ {formatNumber(round.min_required)}
+                      {sheet.raw_total > sheet.capped_total
+                        ? ` · ก่อนตัดเพดาน ${formatNumber(Math.round(sheet.raw_total))}`
+                        : ''}
+                    </span>
+                  }
+                >
                   {formatNumber(sheet.capped_total)}
-                  <span className="text-sm font-normal text-ink-muted"> / {formatNumber(round.min_required)}</span>
+                  <span className="text-sm font-normal text-ink-muted"> / {formatNumber(round.overall_cap)}</span>
                 </Figure>
                 <Figure
                   label="หน่วยกิตสอน"
@@ -554,9 +571,7 @@ function RoundEntries({ work, round }: { work: LecturerWork; round: WorkRound })
       title={`รายการในใบ รอบ ${roundLabel(round)}`}
       description={
         entries.length > 0
-          ? `${entries.length} รายการ${withoutEvidence > 0 ? ` · ยังไม่มีไฟล์หลักฐาน ${withoutEvidence}` : ' · มีไฟล์หลักฐานครบ'}${
-              canAttach ? ' · แนบไฟล์ได้จากที่นี่จนกว่าจะส่งใบ' : ' · ใบส่งแล้วหรือรอบปิดแล้ว แนบเพิ่มไม่ได้'
-            }`
+          ? `${entries.length} รายการ${withoutEvidence > 0 ? ` · ยังไม่มีไฟล์หลักฐาน ${withoutEvidence}` : ' · มีไฟล์หลักฐานครบ'}`
           : undefined
       }
       action={
@@ -565,6 +580,21 @@ function RoundEntries({ work, round }: { work: LecturerWork; round: WorkRound })
         </Link>
       }
     >
+      {canAttach ? (
+        withoutEvidence > 0 ? (
+          <p className="mb-3 flex items-start gap-2 rounded-lg bg-surface-alt px-3 py-2 text-xs text-ink-muted">
+            <Paperclip aria-hidden size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />
+            กดที่ “ไม่มีหลักฐาน · แนบ” ของรายการไหนก็ได้เพื่อแนบไฟล์จากหน้านี้ แนบได้จนกว่าจะส่งใบ
+          </p>
+        ) : null
+      ) : (
+        <p className="mb-3 flex items-start gap-2 rounded-lg bg-surface-alt px-3 py-2 text-xs text-ink-muted">
+          <Lock aria-hidden size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />
+          {!round.is_open
+            ? 'รอบนี้ปิดแล้ว แนบหลักฐานเพิ่มไม่ได้'
+            : `ใบนี้${SUBMISSION_STATUS_LABEL[round.submission.status]} แนบหลักฐานเพิ่มไม่ได้ ถ้าต้องแก้ ใบต้องถูกตีกลับมาก่อน`}
+        </p>
+      )}
       {groups.length === 0 ? (
         <EmptyNote>ใบนี้ยังไม่มีรายการ</EmptyNote>
       ) : (
@@ -612,43 +642,16 @@ function RoundEntries({ work, round }: { work: LecturerWork; round: WorkRound })
                   </summary>
                   <ul className="mb-3 ml-5 overflow-hidden rounded-xl border border-line-soft">
                     {group.entries.map((entry) => (
-                      <li
+                      <SummaryEntryRow
                         key={entry.entry_id}
-                        className={`grid items-center gap-x-3 border-t border-line-soft px-3 py-2.5 first:border-t-0 ${
-                          canAttach ? 'grid-cols-[minmax(0,1fr)_auto_auto]' : 'grid-cols-[minmax(0,1fr)_auto]'
-                        }`}
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate text-sm text-ink" title={entry.title || entry.item_label_th}>
-                            {entry.title || entry.item_label_th}
-                          </p>
-                          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-ink-muted">
-                            <span className="tabular-nums">{entry.section_code}</span>
-                            <span className="truncate">
-                              {entry.title ? entry.item_label_th : entry.section_name_th}
-                            </span>
-                            {entry.evidence_count === 0 ? (
-                              <span className={`inline-flex items-center gap-1 ${canAttach ? '' : 'text-brand'}`}>
-                                <FileWarning aria-hidden size={12} strokeWidth={1.75} />
-                                ไม่มีหลักฐาน
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1">
-                                <Paperclip aria-hidden size={12} strokeWidth={1.75} />
-                                {entry.evidence_count}
-                              </span>
-                            )}
-                          </p>
-                        </div>
-                        <p className="text-sm font-medium text-ink tabular-nums">{formatScore(entry.score)}</p>
-                        {canAttach ? (
-                          <EvidenceAttach
-                            startAction={startEvidenceUpload.bind(null, entry.entry_id)}
-                            finishAction={finishEvidenceUpload}
-                            hasFiles={entry.evidence_count > 0}
-                          />
-                        ) : null}
-                      </li>
+                        title={entry.title || entry.item_label_th}
+                        sectionCode={entry.section_code}
+                        detail={entry.title ? entry.item_label_th : entry.section_name_th}
+                        score={formatScore(entry.score)}
+                        evidenceCount={entry.evidence_count}
+                        startAction={canAttach ? startEvidenceUpload.bind(null, entry.entry_id) : undefined}
+                        finishAction={canAttach ? finishEvidenceUpload : undefined}
+                      />
                     ))}
                   </ul>
                 </details>
