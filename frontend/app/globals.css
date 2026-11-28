@@ -46,6 +46,57 @@ body {
   border-radius: 4px;
 }
 
+/* เมนูลิ้นชักบนมือถือ (components/manage/sidebar.tsx): เลื่อนจากขอบซ้ายที่ปุ่มอยู่
+   ใช้ transform อย่างเดียว เข้า 220ms ออก 160ms เส้นโค้ง ease-out เดียวกันทั้งระบบ */
+.manage-drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  margin: 0;
+  width: min(20rem, 85vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px)
+    env(safe-area-inset-left, 0px);
+  border: 0;
+  border-right: 1px solid var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  transform: translateX(-100%);
+  transition:
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1),
+    overlay 160ms allow-discrete,
+    display 160ms allow-discrete;
+}
+.manage-drawer[open] {
+  transform: translateX(0);
+  transition-duration: 220ms;
+}
+@starting-style {
+  .manage-drawer[open] {
+    transform: translateX(-100%);
+  }
+}
+.manage-drawer::backdrop {
+  background: rgb(35 31 32 / 0);
+  transition:
+    background-color 160ms cubic-bezier(0.23, 1, 0.32, 1),
+    overlay 160ms allow-discrete,
+    display 160ms allow-discrete;
+}
+.manage-drawer[open]::backdrop {
+  background: rgb(35 31 32 / 0.35);
+}
+@starting-style {
+  .manage-drawer[open]::backdrop {
+    background: rgb(35 31 32 / 0);
+  }
+}
+/* หน้าหลังไม่เลื่อนตามตอนเปิดลิ้นชัก */
+html:has(.manage-drawer[open]) {
+  overflow: hidden;
+}
+
 /* ผู้ใช้ที่ตั้งค่า reduce motion จะไม่เจอ animation ใด ๆ */
 @media (prefers-reduced-motion: reduce) {
   *,
