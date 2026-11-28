@@ -45,10 +45,7 @@ export function PageHeader({
       ) : null}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="flex items-center gap-2.5 text-2xl font-bold text-ink">
-            <span className="h-6 w-1.5 rounded-full bg-brand" aria-hidden="true" />
-            {title}
-          </h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
           {description ? <p className="mt-2 text-sm text-ink-muted">{description}</p> : null}
         </div>
         {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
@@ -71,10 +68,10 @@ export function Section({
   id?: string;
 }) {
   return (
-    <section id={id} className="rounded-xl border border-line bg-surface p-5 shadow-sm sm:p-6">
+    <section id={id} className="border-t border-line pt-5 sm:pt-6">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-base font-bold text-ink">{title}</h2>
+          <h2 className="text-base font-semibold text-ink">{title}</h2>
           {description ? <p className="mt-1 text-xs text-ink-muted">{description}</p> : null}
         </div>
         {actions}
@@ -103,7 +100,7 @@ export function Modal({
         className="w-full max-w-xl rounded-xl border border-line bg-surface p-5 shadow-lg sm:p-6"
       >
         <div className="mb-4 flex items-start justify-between gap-3">
-          <h2 className="text-base font-bold text-ink">{title}</h2>
+          <h2 className="text-base font-semibold text-ink">{title}</h2>
           <Link href={closeHref} aria-label="ปิด" className="text-ink-muted hover:text-brand">
             ✕
           </Link>
@@ -200,7 +197,7 @@ export function StatusBadge({ status }: { status: SubmissionStatus }) {
 export function Badge({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${
+      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium whitespace-nowrap ${
         className || 'border-line bg-surface-alt text-ink-muted'
       }`}
     >
@@ -211,9 +208,9 @@ export function Badge({ children, className = '' }: { children: ReactNode; class
 
 export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
   return (
-    <div className="rounded-xl border border-line bg-surface-alt px-4 py-3">
+    <div className="border-l-2 border-line py-0.5 pl-4">
       <p className="text-xs font-medium text-ink-muted">{label}</p>
-      <p className="mt-1 text-xl font-bold text-ink">{value}</p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums text-ink">{value}</p>
       {hint ? <p className="mt-0.5 text-xs text-ink-muted">{hint}</p> : null}
     </div>
   );
@@ -222,9 +219,9 @@ export function Stat({ label, value, hint }: { label: string; value: ReactNode; 
 /** Horizontal scroll on small screens instead of squeezing columns */
 export function Table({ head, children }: { head: ReactNode[]; children: ReactNode }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-line">
+    <div className="overflow-x-auto border-y border-line">
       <table className="w-full min-w-[40rem] text-left text-sm">
-        <thead className="bg-surface-alt text-xs font-semibold text-ink-muted">
+        <thead className="border-b border-line text-xs font-medium text-ink-muted">
           <tr>
             {head.map((cell, index) => (
               <th key={index} scope="col" className="px-3 py-2.5">
@@ -240,7 +237,7 @@ export function Table({ head, children }: { head: ReactNode[]; children: ReactNo
 }
 
 export function Td({ children, className = '' }: { children?: ReactNode; className?: string }) {
-  return <td className={`px-3 py-2.5 align-top ${className}`}>{children}</td>;
+  return <td className={`px-3 py-2.5 align-top tabular-nums ${className}`}>{children}</td>;
 }
 
 export function Tabs({ items, current }: { items: { href: string; label: string }[]; current: string }) {
@@ -253,7 +250,7 @@ export function Tabs({ items, current }: { items: { href: string; label: string 
           aria-current={item.href === current ? 'page' : undefined}
           className={
             item.href === current
-              ? '-mb-px border-b-2 border-brand px-4 py-2 text-sm font-bold whitespace-nowrap text-brand'
+              ? '-mb-px border-b-2 border-brand px-4 py-2 text-sm font-semibold whitespace-nowrap text-brand'
               : 'px-4 py-2 text-sm font-medium whitespace-nowrap text-ink-muted hover:text-brand'
           }
         >

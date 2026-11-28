@@ -59,66 +59,111 @@ export function YearStackedChart({
   const slot = W / years.length;
   const bar = Math.min(64, slot * 0.58);
 
+  // One year: a column alone in an empty box says little, so draw one wide horizontal bar
+  const single = years.length === 1 ? years[0] : null;
+  const horizontal = single ? (
+    <div className="max-w-3xl">
+      <div className="mb-2 flex items-baseline justify-between gap-3">
+        <p className="text-2xl font-semibold tabular-nums text-ink">
+          {formatScore(single.total)}
+        </p>
+        <p className="text-sm text-ink-muted">ปีการศึกษา {single.year}</p>
+      </div>
+      <svg
+        viewBox="0 0 720 36"
+        role="img"
+        aria-label={`คะแนนภาระงานปีการศึกษา ${single.year} แยกตามหมวด`}
+        className="h-auto w-full"
+      >
+        {
+          single.categories.reduce<{ x: number; nodes: React.ReactNode[] }>(
+            (acc, category) => {
+              const w = (category.score / (single.total || 1)) * 720;
+              acc.nodes.push(
+                <rect
+                  key={category.code}
+                  x={acc.x}
+                  y={0}
+                  width={Math.max(w, 0)}
+                  height={36}
+                  fill={categoryColor(category.code, summary.categories)}
+                  stroke="var(--color-surface)"
+                  strokeWidth="1"
+                />,
+              );
+              acc.x += w;
+              return acc;
+            },
+            { x: 0, nodes: [] },
+          ).nodes
+        }
+      </svg>
+    </div>
+  ) : null;
+
   return (
     <figure>
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        role="img"
-        aria-label="คะแนนภาระงานรายปีการศึกษา แยกตามหมวด"
-        className="mx-auto h-auto w-full max-w-lg"
-      >
-        <line
-          x1="0"
-          x2={W}
-          y1={H - bottom}
-          y2={H - bottom}
-          stroke="var(--color-line)"
-        />
-        {years.map((year, i) => {
-          const x = i * slot + (slot - bar) / 2;
-          let y = H - bottom;
-          const dim = selected !== undefined && selected !== year.year;
-          return (
-            <g key={year.year} opacity={dim ? 0.4 : 1}>
-              {year.categories.map((category) => {
-                const h = (category.score / max) * plot;
-                y -= h;
-                return (
-                  <rect
-                    key={category.code}
-                    x={x}
-                    y={y}
-                    width={bar}
-                    height={Math.max(h, 0)}
-                    fill={categoryColor(category.code, summary.categories)}
-                    stroke="var(--color-surface)"
-                    strokeWidth="1"
-                  />
-                );
-              })}
-              <text
-                x={x + bar / 2}
-                y={y - 6}
-                textAnchor="middle"
-                fontSize="12"
-                fontWeight="600"
-                fill="var(--color-ink)"
-              >
-                {formatScore(year.total)}
-              </text>
-              <text
-                x={x + bar / 2}
-                y={H - 10}
-                textAnchor="middle"
-                fontSize="12"
-                fill="var(--color-ink-muted)"
-              >
-                {year.year}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
+      {horizontal}
+      {single ? null : (
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          role="img"
+          aria-label="คะแนนภาระงานรายปีการศึกษา แยกตามหมวด"
+          className="mx-auto h-auto w-full max-w-lg"
+        >
+          <line
+            x1="0"
+            x2={W}
+            y1={H - bottom}
+            y2={H - bottom}
+            stroke="var(--color-line)"
+          />
+          {years.map((year, i) => {
+            const x = i * slot + (slot - bar) / 2;
+            let y = H - bottom;
+            const dim = selected !== undefined && selected !== year.year;
+            return (
+              <g key={year.year} opacity={dim ? 0.4 : 1}>
+                {year.categories.map((category) => {
+                  const h = (category.score / max) * plot;
+                  y -= h;
+                  return (
+                    <rect
+                      key={category.code}
+                      x={x}
+                      y={y}
+                      width={bar}
+                      height={Math.max(h, 0)}
+                      fill={categoryColor(category.code, summary.categories)}
+                      stroke="var(--color-surface)"
+                      strokeWidth="1"
+                    />
+                  );
+                })}
+                <text
+                  x={x + bar / 2}
+                  y={y - 6}
+                  textAnchor="middle"
+                  fontSize="12"
+                  fontWeight="600"
+                  fill="var(--color-ink)"
+                >
+                  {formatScore(year.total)}
+                </text>
+                <text
+                  x={x + bar / 2}
+                  y={H - 10}
+                  textAnchor="middle"
+                  fontSize="12"
+                  fill="var(--color-ink-muted)"
+                >
+                  {year.year}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      )}
       <div className="sr-only">
         <table>
           <caption>คะแนนภาระงานรายปีการศึกษา แยกตามหมวด</caption>

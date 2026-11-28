@@ -93,7 +93,7 @@ export default async function ReviewAssignmentsPage() {
               <details key={round.id} open={index === 0} className={`group overflow-hidden rounded-xl border border-line ${roundStatusRail('open')}`}>
                 <summary className="flex cursor-pointer list-none items-start justify-between gap-3 bg-surface-alt px-4 py-4">
                   <div className="min-w-0">
-                    <p className="font-bold text-ink">{round.name}</p>
+                    <p className="font-semibold text-ink">{round.name}</p>
                     <div className="mt-1">
                       <RoundStatusMark status="open" />
                     </div>
