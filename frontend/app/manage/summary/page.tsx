@@ -4,9 +4,11 @@ import {
   ArrowUpRight,
   CalendarClock,
   CircleAlert,
+  ChevronDown,
   CircleCheck,
   FileWarning,
   Minus,
+  Paperclip,
 } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -98,6 +100,11 @@ export default async function WorkSummaryPage({
   };
   const hrefOf = (roundId: number) => `${withQuery('/manage/summary', { ...query, round: roundId })}#round`;
   const categoryName = categories.find((c) => c.code === filters.category)?.name;
+  // Publications show only when the API sent them (no other category filtered) and the year has some
+  const hasPublications =
+    !!round &&
+    (!filters.category || filters.category === '2') &&
+    publicationsOfYear(work, round.academic_year).all.length > 0;
 
   return (
     <div className="space-y-6">
@@ -145,7 +152,9 @@ export default async function WorkSummaryPage({
             <RoundChart rounds={rounds} selectedId={round.round_id} category={filters.category} hrefOf={hrefOf} />
           </section>
 
-          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+          <div
+            className={`grid items-start gap-6 ${hasPublications ? 'lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]' : ''}`}
+          >
             <RoundEntries work={work} round={round} categoryName={categoryName} />
             <RoundPublications work={work} round={round} />
           </div>
@@ -341,8 +350,8 @@ function RoundVerdict({
                     <div className="col-span-2 flex items-center gap-3 sm:col-span-1">
                       <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink/[0.06]" aria-hidden>
                         <div
-                          className="summary-meter h-full rounded-full bg-ink/80"
-                          style={{ width: `${share * 100}%` }}
+                          className="summary-meter h-full rounded-full"
+                          style={{ width: `${share * 100}%`, background: categoryColor(category.code) }}
                         />
                       </div>
                       {lost > 0 ? (
@@ -421,65 +430,108 @@ function Card({
 
 function RoundEntries({ work, round, categoryName }: { work: LecturerWork; round: WorkRound; categoryName?: string }) {
   if (!round.submission) return null;
+  const sheetHref = `/manage/submissions/${round.submission.submission_id}`;
   const groups = entriesOfRound(work, round.round_id);
-  const withoutEvidence = groups.flatMap((g) => g.entries).filter((e) => e.evidence_count === 0).length;
+  const entries = groups.flatMap((g) => g.entries);
+  const withoutEvidence = entries.filter((e) => e.evidence_count === 0).length;
+  const scoreOf = new Map(round.submission.categories.map((c) => [c.code, c]));
 
   return (
     <Card
-      className={work.filters.category && work.filters.category !== '2' ? 'lg:col-span-2' : ''}
       title={`รายการในใบ รอบ ${roundLabel(round)}${categoryName ? ` หมวด ${categoryName}` : ''}`}
-      description="ดูอย่างเดียว แก้ไขหรือแนบไฟล์ได้ในใบภาระงาน"
+      description={
+        entries.length > 0
+          ? `${entries.length} รายการ${withoutEvidence > 0 ? ` · ยังไม่มีไฟล์หลักฐาน ${withoutEvidence}` : ' · มีไฟล์หลักฐานครบ'}`
+          : undefined
+      }
       action={
-        <Link href={`/manage/submissions/${round.submission.submission_id}`} className={linkClass}>
-          เปิดใบภาระงาน
+        <Link href={sheetHref} className={linkClass}>
+          แก้ไขในใบ
         </Link>
       }
     >
       {groups.length === 0 ? (
         <EmptyNote>{categoryName ? 'ไม่มีรายการในหมวดนี้' : 'ใบนี้ยังไม่มีรายการ'}</EmptyNote>
       ) : (
-        <div className="space-y-5">
-          {withoutEvidence > 0 ? (
-            <p className="flex items-center gap-2 rounded-lg bg-surface-alt px-3 py-2 text-sm text-ink">
-              <FileWarning aria-hidden size={16} strokeWidth={1.75} className="shrink-0 text-ink-muted" />
-              ยังไม่มีไฟล์หลักฐาน {withoutEvidence} รายการ ผู้ตรวจมักขอหลักฐานก่อนรับรอง
-            </p>
-          ) : null}
-          {groups.map((group) => (
-            <div key={group.code}>
-              <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
-                <span aria-hidden className="size-2.5 rounded-sm" style={{ background: categoryColor(group.code) }} />
-                {group.name}
-                <span className="font-normal text-ink-muted">{group.entries.length} รายการ</span>
-              </h3>
-              <ul className="mt-2 divide-y divide-line-soft">
-                {group.entries.map((entry) => (
-                  <li
-                    key={entry.entry_id}
-                    className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1 py-3 text-sm"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-medium text-ink">{entry.title || entry.item_label_th}</p>
-                      <p className="text-xs text-ink-muted">
-                        {entry.section_code} {entry.title ? entry.item_label_th : entry.section_name_th}
-                        {entry.course_code ? ` · ${entry.course_code}` : ''}
-                      </p>
-                      {entry.evidence_count === 0 ? (
-                        <p className="mt-1 inline-flex items-center gap-1 text-xs text-ink-muted">
-                          <FileWarning aria-hidden size={13} strokeWidth={1.75} />
-                          ยังไม่มีไฟล์หลักฐาน
-                        </p>
-                      ) : (
-                        <p className="mt-1 text-xs text-ink-muted">ไฟล์หลักฐาน {entry.evidence_count} ไฟล์</p>
-                      )}
-                    </div>
-                    <p className="font-semibold tabular-nums text-ink">{formatScore(entry.score)}</p>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
+        <ul className="divide-y divide-line-soft border-y border-line-soft">
+          {groups.map((group) => {
+            const missing = group.entries.filter((e) => e.evidence_count === 0).length;
+            const score = scoreOf.get(group.code);
+            const raw = group.entries.reduce((sum, e) => sum + e.score, 0);
+            return (
+              <li key={group.code}>
+                <details className="entry-group group/cat">
+                  <summary className="grid cursor-pointer list-none grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-3 py-3 transition-colors hover:bg-ink/[0.02] [&::-webkit-details-marker]:hidden">
+                    <span
+                      aria-hidden
+                      className="size-2.5 rounded-sm"
+                      style={{ background: categoryColor(group.code) }}
+                    />
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-semibold text-ink">{group.name}</span>
+                      <span className="mt-0.5 block text-xs text-ink-muted">
+                        {group.entries.length} รายการ
+                        {missing > 0 ? (
+                          <span className="text-brand"> · ไม่มีหลักฐาน {missing}</span>
+                        ) : (
+                          <span> · หลักฐานครบ</span>
+                        )}
+                      </span>
+                    </span>
+                    <span className="text-right tabular-nums">
+                      <span className="block text-sm font-semibold text-ink">
+                        {formatScore(score?.capped_score ?? raw)}
+                      </span>
+                      {score && score.raw_score > score.capped_score ? (
+                        <span className="block text-[11px] text-ink-muted">
+                          จาก {formatNumber(Math.round(score.raw_score))}
+                        </span>
+                      ) : null}
+                    </span>
+                    <ChevronDown
+                      aria-hidden
+                      size={16}
+                      strokeWidth={1.75}
+                      className="text-ink-muted transition-transform duration-200 group-open/cat:rotate-180"
+                    />
+                  </summary>
+                  <ul className="mb-3 ml-5 overflow-hidden rounded-xl border border-line-soft">
+                    {group.entries.map((entry) => (
+                      <li
+                        key={entry.entry_id}
+                        className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-t border-line-soft px-3 py-2.5 first:border-t-0"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm text-ink" title={entry.title || entry.item_label_th}>
+                            {entry.title || entry.item_label_th}
+                          </p>
+                          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-ink-muted">
+                            <span className="tabular-nums">{entry.section_code}</span>
+                            <span className="truncate">
+                              {entry.title ? entry.item_label_th : entry.section_name_th}
+                            </span>
+                            {entry.evidence_count === 0 ? (
+                              <span className="inline-flex items-center gap-1 text-brand">
+                                <FileWarning aria-hidden size={12} strokeWidth={1.75} />
+                                ไม่มีหลักฐาน
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1">
+                                <Paperclip aria-hidden size={12} strokeWidth={1.75} />
+                                {entry.evidence_count}
+                              </span>
+                            )}
+                          </p>
+                        </div>
+                        <p className="text-sm font-medium text-ink tabular-nums">{formatScore(entry.score)}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </Card>
   );

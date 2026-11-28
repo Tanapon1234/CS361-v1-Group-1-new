@@ -108,18 +108,19 @@ export function categoriesOf(rounds: WorkRound[]): { code: string; name: string 
 }
 
 /**
- * One shade per category code, darkest first, so the stacked bars read as one quiet block and
- * colour is left for what needs attention (the minimum and what is missing, in the brand red)
+ * One muted colour per category code, fixed so the chart, the legend and the lists agree.
+ * Kept dusty on purpose so five of them sit together without shouting; the brand red stays
+ * for the minimum and what is missing.
  */
-const SHADES: Record<string, string> = {
-  '1': '#2b2627',
-  '2': '#5f595b',
-  '3': '#8e888a',
-  '4': '#b6b1b2',
-  '5': '#d6d2d3',
+const PALETTE: Record<string, string> = {
+  '1': '#a8344d',
+  '2': '#3c6e8f',
+  '3': '#b1863f',
+  '4': '#5e7f45',
+  '5': '#8a6f5c',
 };
 export function categoryColor(code: string): string {
-  return SHADES[code] ?? '#a19b9d';
+  return PALETTE[code] ?? '#8e888a';
 }
 
 export function roundLabel(round: Pick<WorkRound, 'academic_year' | 'semester'>): string {

@@ -138,6 +138,21 @@ html:has(.manage-drawer[open]) {
   animation: credit-slot-in 260ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
 }
 
+/* หมวดในรายการของหน้าสรุป: กางและพับแบบนุ่ม (เบราว์เซอร์ที่ไม่รองรับก็เปิดทันทีตามปกติ) */
+.entry-group {
+  interpolate-size: allow-keywords;
+}
+.entry-group::details-content {
+  block-size: 0;
+  overflow: hidden;
+  transition:
+    block-size 220ms cubic-bezier(0.23, 1, 0.32, 1),
+    content-visibility 220ms allow-discrete;
+}
+.entry-group[open]::details-content {
+  block-size: auto;
+}
+
 /* ผู้ใช้ที่ตั้งค่า reduce motion จะไม่เจอ animation ใด ๆ */
 @media (prefers-reduced-motion: reduce) {
   *,
