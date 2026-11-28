@@ -24,13 +24,13 @@ export function filterRounds(rounds: WorkRound[], filters: SummaryFilters): Work
       (round) =>
         (filters.yearFrom === undefined || round.academic_year >= filters.yearFrom) &&
         (filters.yearTo === undefined || round.academic_year <= filters.yearTo) &&
-        (filters.status === 'all' || (round.submission !== null && isFinal(round.submission.status)))
+        (filters.status === 'all' || (round.submission !== null && isFinal(round.submission.status))),
     )
     .sort(
       (a, b) =>
         a.academic_year - b.academic_year ||
         (a.semester ?? 0) - (b.semester ?? 0) ||
-        a.period_start.localeCompare(b.period_start)
+        a.period_start.localeCompare(b.period_start),
     );
 }
 
@@ -88,7 +88,7 @@ export function entriesOfRound(work: LecturerWork, roundId: number) {
 /** Publications of an academic year, and the ones no entry (in any round) claims yet */
 export function publicationsOfYear(work: LecturerWork, academicYear: number) {
   const claimed = new Set(
-    work.years.flatMap((y) => y.categories.flatMap((c) => c.entries.map((e) => e.publication_id)))
+    work.years.flatMap((y) => y.categories.flatMap((c) => c.entries.map((e) => e.publication_id))),
   );
   const all: WorkPublication[] = work.years.find((y) => y.academic_year === academicYear)?.publications ?? [];
   return { all, unclaimed: all.filter((p) => !claimed.has(p.publication_id)) };
@@ -107,17 +107,19 @@ export function categoriesOf(rounds: WorkRound[]): { code: string; name: string 
     .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
 }
 
-/** One colour per category code, fixed so the chart, legend and lists agree */
-const PALETTE: Record<string, string> = {
-  '1': '#c3002f',
-  '2': '#1f6f8b',
-  '3': '#b7791f',
-  '4': '#4d7c0f',
-  '5': '#6d4c9f',
+/**
+ * One shade per category code, darkest first, so the stacked bars read as one quiet block and
+ * colour is left for what needs attention (the minimum and what is missing, in the brand red)
+ */
+const SHADES: Record<string, string> = {
+  '1': '#2b2627',
+  '2': '#5f595b',
+  '3': '#8e888a',
+  '4': '#b6b1b2',
+  '5': '#d6d2d3',
 };
-const FALLBACK = ['#52525b', '#0f766e', '#9f1239'];
 export function categoryColor(code: string): string {
-  return PALETTE[code] ?? FALLBACK[(Number.parseInt(code, 10) || 0) % FALLBACK.length];
+  return SHADES[code] ?? '#a19b9d';
 }
 
 export function roundLabel(round: Pick<WorkRound, 'academic_year' | 'semester'>): string {

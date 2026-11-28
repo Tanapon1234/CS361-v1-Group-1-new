@@ -76,7 +76,7 @@ export function RoundChart({
                 aria-label={label}
                 aria-current={selected ? 'true' : undefined}
                 className={`group relative flex flex-col items-center rounded-xl pt-2 pb-2 transition-colors duration-150 focus-visible:outline-3 focus-visible:outline-brand ${
-                  selected ? 'bg-brand-soft' : 'hover:bg-line-soft'
+                  selected ? 'bg-ink/[0.045]' : 'hover:bg-ink/[0.025]'
                 }`}
               >
                 <div aria-hidden className="relative h-44 w-full sm:h-60">
@@ -102,7 +102,7 @@ export function RoundChart({
                           style={{
                             height: `${value ? (segment.capped_score / value) * 100 : 0}%`,
                             background: categoryColor(segment.code),
-                            opacity: changing ? 0.42 : 1,
+                            opacity: changing ? 0.7 : 1,
                           }}
                         />
                       ))}
@@ -113,7 +113,7 @@ export function RoundChart({
 
                   {line !== undefined ? (
                     <span
-                      className="absolute left-[14%] right-[14%] border-t-[1.5px] border-dashed border-ink"
+                      className="absolute left-[14%] right-[14%] border-t-[1.5px] border-dashed border-brand/70"
                       style={{ bottom: `${pct(line)}%` }}
                     />
                   ) : null}
@@ -163,7 +163,7 @@ export function RoundChart({
                   </span>
                 </div>
                 <span
-                  className={`mt-2 text-xs tabular-nums sm:text-[13px] ${selected ? 'font-semibold text-brand' : 'text-ink'}`}
+                  className={`mt-2 text-xs tabular-nums sm:text-[13px] ${selected ? 'font-semibold text-ink' : 'text-ink-muted'}`}
                 >
                   {roundLabel(round)}
                 </span>
@@ -186,13 +186,10 @@ export function RoundChart({
             return (
               <li key={round.round_id} className="flex min-w-0 flex-col items-center gap-1 px-2">
                 <span className="h-1.5 w-full max-w-14 overflow-hidden rounded-full bg-line-soft">
-                  <span
-                    className={`block h-full rounded-full ${met ? 'bg-emerald-600' : 'bg-amber-500'}`}
-                    style={{ width: `${share * 100}%` }}
-                  />
+                  <span className="block h-full rounded-full bg-ink" style={{ width: `${share * 100}%` }} />
                 </span>
                 <span
-                  className={`text-xs tabular-nums ${sheet ? (met ? 'text-emerald-800' : 'text-amber-800') : 'text-ink-muted'}`}
+                  className={`text-xs tabular-nums ${sheet ? (met ? 'text-ink' : 'font-medium text-brand') : 'text-ink-muted'}`}
                 >
                   {sheet ? `${formatNumber(sheet.teaching_credits)}/${formatNumber(round.min_teaching_credits)}` : '–'}
                 </span>
@@ -225,7 +222,7 @@ export function RoundChartLegend({
         ))}
       <li className="inline-flex items-center gap-1.5">
         <svg aria-hidden width="20" height="6" className="overflow-visible">
-          <line x1="0" x2="20" y1="3" y2="3" className="stroke-ink" strokeWidth={1.5} strokeDasharray="5 3" />
+          <line x1="0" x2="20" y1="3" y2="3" className="stroke-brand/70" strokeWidth={1.5} strokeDasharray="5 3" />
         </svg>
         {category ? 'เพดานของหมวด' : 'เกณฑ์ขั้นต่ำของรอบ'}
       </li>

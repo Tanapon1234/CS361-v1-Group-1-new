@@ -155,40 +155,21 @@ export default async function WorkSummaryPage({
   );
 }
 
-function Change({ round, previous }: { round: WorkRound; previous?: WorkRound }) {
-  if (!round.submission || !previous?.submission) return null;
-  const diff = round.submission.capped_total - previous.submission.capped_total;
-  const Icon = diff > 0 ? ArrowUpRight : diff < 0 ? ArrowDownRight : Minus;
-  return (
-    <p className="inline-flex items-center gap-1.5 text-sm text-ink-muted">
-      <Icon
-        aria-hidden
-        size={16}
-        strokeWidth={1.75}
-        className={diff > 0 ? 'text-emerald-700' : diff < 0 ? 'text-amber-700' : ''}
-      />
-      {diff === 0
-        ? `เท่ากับรอบ ${roundLabel(previous)}`
-        : `${diff > 0 ? 'มากกว่า' : 'น้อยกว่า'}รอบ ${roundLabel(previous)} อยู่ ${formatNumber(Math.abs(diff))} คะแนน`}
-    </p>
-  );
+/** Capped total against the previous round with a sheet, e.g. "−680 จากรอบ 2567" */
+function changeOf(round: WorkRound, previous?: WorkRound) {
+  if (!round.submission || !previous?.submission) return undefined;
+  return { diff: round.submission.capped_total - previous.submission.capped_total, label: roundLabel(previous) };
 }
 
-/** Panel colours behind the ring, by verdict; the ring's sweeping cover takes the same colour */
-const TONE = {
-  pass: {
-    panel: 'bg-[#eef7f1]',
-    cover: 'text-[#eef7f1]',
-    text: 'text-emerald-800',
-    Icon: CircleCheck,
-  },
-  short: {
-    panel: 'bg-[#fbf4e8]',
-    cover: 'text-[#fbf4e8]',
-    text: 'text-amber-800',
-    Icon: CircleAlert,
-  },
-};
+function Figure({ label, children, note }: { label: string; children: ReactNode; note?: ReactNode }) {
+  return (
+    <div className="min-w-0 sm:px-5 sm:first:pl-0">
+      <dt className="text-xs text-ink-muted">{label}</dt>
+      <dd className="mt-1 text-lg font-semibold text-ink tabular-nums">{children}</dd>
+      {note ? <dd className="mt-2">{note}</dd> : null}
+    </div>
+  );
+}
 
 function RoundVerdict({
   round,
@@ -204,10 +185,9 @@ function RoundVerdict({
   const sheet = round.submission;
   const shortfall = shortfallOf(round);
   const passed = !!shortfall && shortfall.points === 0 && shortfall.credits === 0;
-  const tone = TONE[passed ? 'pass' : 'short'];
   const missing = shortfall
     ? [
-        shortfall.points > 0 ? `${formatNumber(shortfall.points)} คะแนน` : null,
+        shortfall.points > 0 ? `${formatNumber(Math.ceil(shortfall.points))} คะแนน` : null,
         shortfall.credits > 0 ? `หน่วยกิตสอนอีก ${formatNumber(shortfall.credits)}` : null,
       ].filter(Boolean)
     : [];
@@ -221,13 +201,15 @@ function RoundVerdict({
         .sort((a, b) => b.room - a.room)
         .slice(0, 3)
     : [];
+  const change = changeOf(round, previous);
   const sheetHref = sheet ? `/manage/submissions/${sheet.submission_id}` : undefined;
+  const actionable = !!sheet && !isFinal(sheet.status) && round.is_open;
 
   return (
     <section
       id="round"
       aria-labelledby="round-verdict"
-      className="scroll-mt-6 overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_1px_2px_rgb(0_0_0/0.04),0_12px_32px_-20px_rgb(0_0_0/0.18)]"
+      className="scroll-mt-6 rounded-2xl border border-line bg-surface"
     >
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line-soft px-4 py-3 sm:px-6">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -241,11 +223,8 @@ function RoundVerdict({
           ) : null}
         </div>
         {sheetHref ? (
-          <Link
-            href={sheetHref}
-            className={`${sheet && !isFinal(sheet.status) && round.is_open ? buttonClass : secondaryButtonClass} min-h-10`}
-          >
-            เปิดใบภาระงาน
+          <Link href={sheetHref} className={`${actionable ? buttonClass : secondaryButtonClass} min-h-10`}>
+            {actionable ? 'กรอกใบต่อ' : 'เปิดใบภาระงาน'}
             <ArrowRight aria-hidden size={16} strokeWidth={2} />
           </Link>
         ) : null}
@@ -253,65 +232,85 @@ function RoundVerdict({
 
       {sheet && shortfall ? (
         <>
-          <div className="grid gap-6 p-4 sm:p-6 md:grid-cols-[auto_minmax(0,1fr)] md:items-center md:gap-8">
-            <div className={`grid place-items-center rounded-2xl px-6 py-5 ${tone.panel}`}>
-              <ScoreRing
-                categories={sheet.categories}
-                total={sheet.capped_total}
-                min={round.min_required}
-                coverClassName={tone.cover}
-              />
+          <div className="grid gap-6 p-4 sm:p-6 md:grid-cols-[auto_minmax(0,1fr)] md:items-center md:gap-10">
+            <div className="justify-self-center">
+              <ScoreRing total={sheet.capped_total} min={round.min_required} />
             </div>
 
-            <div className="min-w-0 space-y-5">
-              <div>
-                <p className={`inline-flex items-center gap-1.5 text-sm font-semibold ${tone.text}`}>
-                  <tone.Icon aria-hidden size={18} strokeWidth={2} />
-                  {passed ? 'ผ่านเกณฑ์ขั้นต่ำทั้งสองข้อแล้ว' : 'ยังไม่ผ่านเกณฑ์ขั้นต่ำ'}
-                </p>
-                <h2
-                  id="round-verdict"
-                  className="mt-1 text-2xl font-semibold text-balance text-ink sm:text-[28px] sm:leading-tight"
-                >
-                  {passed
-                    ? sheet.capped_total > round.min_required
-                      ? `เกินเกณฑ์ ${formatNumber(Math.round(sheet.capped_total - round.min_required))} คะแนน`
-                      : 'ถึงเกณฑ์พอดี'
-                    : `ขาดอีก ${missing.join(' และ')}`}
-                </h2>
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1">
-                  <p className="text-sm text-ink-muted">
-                    {isFinal(sheet.status) ? 'ผลที่อนุมัติแล้ว' : 'คะแนนจากใบที่ยังเปลี่ยนได้'} คิดจากทุกหมวด
-                    {categoryFiltered ? ' ไม่ขึ้นกับตัวกรองหมวด' : ''}
-                  </p>
-                  <Change round={round} previous={previous} />
-                </div>
-              </div>
+            <div className="min-w-0">
+              <p
+                className={`inline-flex items-center gap-1.5 text-sm font-medium ${passed ? 'text-emerald-700' : 'text-brand'}`}
+              >
+                {passed ? (
+                  <CircleCheck aria-hidden size={16} strokeWidth={2} />
+                ) : (
+                  <CircleAlert aria-hidden size={16} strokeWidth={2} />
+                )}
+                {passed ? 'ผ่านเกณฑ์ขั้นต่ำทั้งสองข้อ' : 'ยังไม่ผ่านเกณฑ์ขั้นต่ำ'}
+              </p>
+              <h2
+                id="round-verdict"
+                className="mt-1 text-2xl font-semibold text-balance text-ink sm:text-[28px] sm:leading-tight"
+              >
+                {passed
+                  ? sheet.capped_total > round.min_required
+                    ? `เกินเกณฑ์ ${formatNumber(Math.floor(sheet.capped_total - round.min_required))} คะแนน`
+                    : 'ถึงเกณฑ์พอดี'
+                  : `ขาดอีก ${missing.join(' และ')}`}
+              </h2>
+              <p className="mt-1 text-sm text-ink-muted">
+                {isFinal(sheet.status) ? 'ผลที่อนุมัติแล้ว' : 'คะแนนจากใบที่ยังเปลี่ยนได้'} คิดจากทุกหมวด
+                {categoryFiltered ? ' ไม่ขึ้นกับตัวกรองหมวด' : ''}
+              </p>
 
-              <CreditSlots credits={sheet.teaching_credits} min={round.min_teaching_credits} />
+              <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-line-soft">
+                <Figure label="คะแนนหลังตัดเพดาน">
+                  {formatNumber(sheet.capped_total)}
+                  <span className="text-sm font-normal text-ink-muted"> / {formatNumber(round.min_required)}</span>
+                </Figure>
+                <Figure
+                  label="หน่วยกิตสอน"
+                  note={<CreditSlots credits={sheet.teaching_credits} min={round.min_teaching_credits} />}
+                >
+                  {formatNumber(sheet.teaching_credits)}
+                  <span className="text-sm font-normal text-ink-muted">
+                    {' '}
+                    / {formatNumber(round.min_teaching_credits)}
+                  </span>
+                </Figure>
+                {change ? (
+                  <Figure label={`เทียบรอบ ${change.label}`}>
+                    <span className="inline-flex items-center gap-1">
+                      {change.diff > 0 ? (
+                        <ArrowUpRight aria-hidden size={18} strokeWidth={2} className="text-ink-muted" />
+                      ) : change.diff < 0 ? (
+                        <ArrowDownRight aria-hidden size={18} strokeWidth={2} className="text-ink-muted" />
+                      ) : (
+                        <Minus aria-hidden size={18} strokeWidth={2} className="text-ink-muted" />
+                      )}
+                      {change.diff > 0 ? '+' : change.diff < 0 ? '−' : ''}
+                      {formatNumber(Math.round(Math.abs(change.diff)))}
+                    </span>
+                  </Figure>
+                ) : null}
+              </dl>
 
               {!passed && shortfall.points > 0 && headroom.length > 0 ? (
-                <div>
-                  <p className="text-sm font-medium text-ink">หมวดที่ยังเพิ่มคะแนนได้</p>
-                  <ul className="mt-2 flex flex-wrap gap-2">
-                    {headroom.map((c) => (
-                      <li key={c.code}>
-                        <Link
-                          href={sheetHref ?? '#'}
-                          className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-line bg-surface px-3 text-sm text-ink transition-[border-color,background-color] duration-150 hover:border-ink/25 hover:bg-surface-alt"
-                        >
-                          <span
-                            aria-hidden
-                            className="size-2.5 rounded-sm"
-                            style={{ background: categoryColor(c.code) }}
-                          />
-                          {c.name_th}
-                          <span className="text-ink-muted tabular-nums">อีก {formatNumber(Math.round(c.room))}</span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                <p className="mt-4 text-sm text-ink-muted">
+                  ยังเพิ่มคะแนนได้ในหมวด{' '}
+                  {headroom.map((c, index) => (
+                    <span key={c.code}>
+                      {index > 0 ? ', ' : ''}
+                      <Link
+                        href={sheetHref ?? '#'}
+                        className="font-medium text-ink underline decoration-line underline-offset-4 transition-colors hover:decoration-ink"
+                      >
+                        {c.name_th}
+                      </Link>{' '}
+                      <span className="tabular-nums">(อีก {formatNumber(Math.round(c.room))})</span>
+                    </span>
+                  ))}
+                </p>
               ) : null}
             </div>
           </div>
@@ -339,22 +338,19 @@ function RoundVerdict({
                       <span className="font-semibold text-ink">{formatScore(category.capped_score)}</span>
                       <span className="text-ink-muted"> / {formatNumber(category.cap)}</span>
                     </p>
-                    <div className="col-span-2 flex items-center gap-2 sm:col-span-1">
-                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-ink/[0.06]" aria-hidden>
+                    <div className="col-span-2 flex items-center gap-3 sm:col-span-1">
+                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink/[0.06]" aria-hidden>
                         <div
-                          className="summary-meter h-full rounded-full"
-                          style={{
-                            width: `${share * 100}%`,
-                            background: categoryColor(category.code),
-                          }}
+                          className="summary-meter h-full rounded-full bg-ink/80"
+                          style={{ width: `${share * 100}%` }}
                         />
                       </div>
                       {lost > 0 ? (
                         <span
                           title={category.capped_score < category.cap ? 'เกินเพดานของข้อในหมวดนี้' : 'เกินเพดานหมวด'}
-                          className="over-cap shrink-0 rounded-md border border-amber-300 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900 tabular-nums"
+                          className="shrink-0 text-xs text-ink-muted tabular-nums"
                         >
-                          +{formatNumber(Math.round(lost))} ไม่นับ
+                          ตัดออก {formatNumber(Math.round(lost))}
                         </span>
                       ) : null}
                     </div>
@@ -362,15 +358,12 @@ function RoundVerdict({
                 );
               })}
             </ul>
-            {sheet.categories.some((c) => c.raw_score > c.capped_score) ? (
+            {sheet.categories.some((c) => c.raw_score > c.capped_score) || overallLost > 0 ? (
               <p className="mt-2 text-xs text-ink-muted">
-                ป้าย “ไม่นับ” คือคะแนนที่เกินเพดานของหมวดหรือของข้อในหมวด ระบบตัดออกก่อนรวม
-              </p>
-            ) : null}
-            {overallLost > 0 ? (
-              <p className="mt-1 text-xs font-medium text-amber-800">
-                รวมทุกหมวดเกินเพดานรวม {formatNumber(round.overall_cap)} อีก {formatNumber(Math.round(overallLost))} คะแนน
-                ส่วนนี้ไม่ถูกนับ
+                “ตัดออก” คือคะแนนที่เกินเพดานของหมวดหรือของข้อในหมวด ระบบไม่นับส่วนนี้
+                {overallLost > 0
+                  ? ` และรวมทุกหมวดเกินเพดานรวม ${formatNumber(round.overall_cap)} อีก ${formatNumber(Math.round(overallLost))} คะแนน`
+                  : ''}
               </p>
             ) : null}
           </div>
@@ -447,8 +440,8 @@ function RoundEntries({ work, round, categoryName }: { work: LecturerWork; round
       ) : (
         <div className="space-y-5">
           {withoutEvidence > 0 ? (
-            <p className="flex items-center gap-2 rounded-lg border border-amber-300/70 bg-amber-50/60 px-3 py-2 text-sm text-amber-900">
-              <FileWarning aria-hidden size={16} strokeWidth={1.75} className="shrink-0" />
+            <p className="flex items-center gap-2 rounded-lg bg-surface-alt px-3 py-2 text-sm text-ink">
+              <FileWarning aria-hidden size={16} strokeWidth={1.75} className="shrink-0 text-ink-muted" />
               ยังไม่มีไฟล์หลักฐาน {withoutEvidence} รายการ ผู้ตรวจมักขอหลักฐานก่อนรับรอง
             </p>
           ) : null}
@@ -472,7 +465,7 @@ function RoundEntries({ work, round, categoryName }: { work: LecturerWork; round
                         {entry.course_code ? ` · ${entry.course_code}` : ''}
                       </p>
                       {entry.evidence_count === 0 ? (
-                        <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-amber-800">
+                        <p className="mt-1 inline-flex items-center gap-1 text-xs text-ink-muted">
                           <FileWarning aria-hidden size={13} strokeWidth={1.75} />
                           ยังไม่มีไฟล์หลักฐาน
                         </p>
@@ -532,7 +525,9 @@ function RoundPublications({ work, round }: { work: LecturerWork; round: WorkRou
                   {[publication.venue, VERIFICATION_LABEL[publication.verification_status]].filter(Boolean).join(' · ')}
                 </p>
               </div>
-              <p className={`text-xs font-medium whitespace-nowrap ${open ? 'text-amber-800' : 'text-emerald-800'}`}>
+              <p
+                className={`text-xs font-medium whitespace-nowrap ${open ? 'font-medium text-brand' : 'text-ink-muted'}`}
+              >
                 {open ? 'ยังไม่ได้ผูก' : 'ผูกกับรายการแล้ว'}
               </p>
             </li>
