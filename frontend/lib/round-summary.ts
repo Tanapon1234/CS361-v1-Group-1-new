@@ -126,3 +126,50 @@ export function categoryColor(code: string): string {
 export function roundLabel(round: Pick<WorkRound, 'academic_year' | 'semester'>): string {
   return round.semester ? `${round.academic_year}/${round.semester}` : String(round.academic_year);
 }
+
+/** Capped score per category code in a round's sheet */
+function cappedByCode(round?: WorkRound): Map<string, number> {
+  return new Map((round?.submission?.categories ?? []).map((c) => [c.code, c.capped_score]));
+}
+
+/** Change of each category's capped score from `previous` (codes missing there count as 0) */
+export function categoryChanges(round: WorkRound, previous?: WorkRound): Map<string, number> | undefined {
+  if (!round.submission || !previous?.submission) return undefined;
+  const before = cappedByCode(previous);
+  return new Map(round.submission.categories.map((c) => [c.code, c.capped_score - (before.get(c.code) ?? 0)]));
+}
+
+export interface RoundInsights {
+  /** The category that gave the most capped points, and its share of the capped categories */
+  top?: { code: string; name: string; share: number };
+  /** Categories whose raw score was cut by a cap, most cut first */
+  overCap: { code: string; name: string; lost: number }[];
+  /** The category whose capped score moved most since the previous round with a sheet */
+  biggestMove?: { code: string; name: string; diff: number; from: string };
+}
+
+/** The three things a lecturer asks of a round: where the work went, what was cut, what moved */
+export function insightsOf(round: WorkRound, previous?: WorkRound): RoundInsights {
+  const categories = round.submission?.categories ?? [];
+  const sum = categories.reduce((s, c) => s + c.capped_score, 0);
+  const topCategory = [...categories].sort((a, b) => b.capped_score - a.capped_score)[0];
+  const changes = categoryChanges(round, previous);
+  const moves = changes
+    ? [...changes].filter(([, diff]) => diff !== 0).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
+    : [];
+  const nameOf = (code: string) => categories.find((c) => c.code === code)?.name_th ?? code;
+  return {
+    top:
+      topCategory && topCategory.capped_score > 0 && sum > 0
+        ? { code: topCategory.code, name: topCategory.name_th, share: topCategory.capped_score / sum }
+        : undefined,
+    overCap: categories
+      .filter((c) => c.raw_score > c.capped_score)
+      .map((c) => ({ code: c.code, name: c.name_th, lost: c.raw_score - c.capped_score }))
+      .sort((a, b) => b.lost - a.lost),
+    biggestMove:
+      moves.length > 0 && previous
+        ? { code: moves[0][0], name: nameOf(moves[0][0]), diff: moves[0][1], from: roundLabel(previous) }
+        : undefined,
+  };
+}

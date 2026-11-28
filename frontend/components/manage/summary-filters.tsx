@@ -111,7 +111,10 @@ export function SummaryFilters({
             กรอง
           </button>
           {active ? (
-            <Link href="/manage/summary" className="text-sm font-semibold text-ink-muted hover:text-brand">
+            <Link
+              href={round !== undefined ? `/manage/summary?round=${round}` : '/manage/summary'}
+              className="text-sm font-semibold text-ink-muted hover:text-brand"
+            >
               ล้างตัวกรอง
             </Link>
           ) : null}

@@ -6,9 +6,14 @@ import {
   CircleAlert,
   ChevronDown,
   CircleCheck,
+  Crown,
   FileWarning,
   Minus,
   Paperclip,
+  Scissors,
+  TrendingDown,
+  TrendingUp,
+  type LucideIcon,
 } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -18,6 +23,7 @@ import { createSubmission } from '@/app/manage/actions/workload';
 import { ActionForm } from '@/components/manage/action-form';
 import { RoundChart, RoundChartLegend } from '@/components/manage/round-chart';
 import { SummaryFilters } from '@/components/manage/summary-filters';
+import { CategoryMatrix } from '@/components/manage/category-matrix';
 import { CreditSlots, ScoreRing } from '@/components/manage/summary-parts';
 import {
   EmptyNote,
@@ -38,11 +44,13 @@ import { VERIFICATION_LABEL, formatDate, formatNumber, formatScore } from '@/lib
 import {
   type SummaryFilters as Filters,
   categoriesOf,
+  categoryChanges,
   categoryColor,
   deadlineOf,
   defaultRound,
   entriesOfRound,
   filterRounds,
+  insightsOf,
   isFinal,
   previousRound,
   publicationsOfYear,
@@ -83,13 +91,14 @@ export default async function WorkSummaryPage({
     yearTo: intParam(params.to),
     category: param(params.category) || undefined,
   };
-  // Years are filtered here, not by the API: the rounds outside the range are still needed
-  // for the year options
-  const [work, me] = await Promise.all([getLecturerWork(lecturerId, { category: filters.category }), settle(getMe())]);
+  const [work, me] = await Promise.all([getLecturerWork(lecturerId, {}), settle(getMe())]);
 
-  const rounds = filterRounds(work.rounds, filters);
+  // The selected round (top card, entries) comes from every round; the filters only narrow
+  // the history (chart and table), so filtering never changes what the top card says
+  const allRounds = filterRounds(work.rounds, { status: 'all' });
+  const history = filterRounds(work.rounds, filters);
   const picked = intParam(params.round);
-  const round = rounds.find((r) => r.round_id === picked) ?? defaultRound(rounds);
+  const round = allRounds.find((r) => r.round_id === picked) ?? defaultRound(allRounds);
   const categories = categoriesOf(work.rounds);
   const years = [...new Set(work.rounds.map((r) => r.academic_year))].sort((a, b) => b - a);
   const query = {
@@ -100,62 +109,72 @@ export default async function WorkSummaryPage({
   };
   const hrefOf = (roundId: number) => `${withQuery('/manage/summary', { ...query, round: roundId })}#round`;
   const categoryName = categories.find((c) => c.code === filters.category)?.name;
-  // Publications show only when the API sent them (no other category filtered) and the year has some
-  const hasPublications =
-    !!round &&
-    (!filters.category || filters.category === '2') &&
-    publicationsOfYear(work, round.academic_year).all.length > 0;
+  const hasPublications = !!round && publicationsOfYear(work, round.academic_year).all.length > 0;
 
   return (
     <div className="space-y-6">
       <PageHeader
         title={TITLE}
-        description="ใบแต่ละรอบผ่านเกณฑ์ขั้นต่ำหรือยัง ขาดอะไร และเทียบกับรอบก่อน คะแนนทุกตัวเป็นคะแนนหลังตัดเพดาน ตรงกับในใบภาระงาน"
-      />
-
-      <SummaryFilters
-        key={JSON.stringify(query)}
-        status={filters.status}
-        yearFrom={filters.yearFrom}
-        yearTo={filters.yearTo}
-        category={filters.category}
-        round={round?.round_id}
-        years={years}
-        categories={categories}
+        description="ใบแต่ละรอบผ่านเกณฑ์ขั้นต่ำหรือยัง งานไปหนักหมวดไหน และเปลี่ยนจากรอบก่อนแค่ไหน คะแนนทุกตัวเป็นคะแนนหลังตัดเพดาน ตรงกับในใบภาระงาน"
       />
 
       {!round ? (
-        <EmptyNote>
-          {work.rounds.length === 0
-            ? 'ยังไม่มีใบภาระงาน และตอนนี้ไม่มีรอบที่เปิดรับ เมื่อมีรอบเปิด สรุปจะเริ่มแสดงที่นี่'
-            : 'ไม่มีรอบที่ตรงกับตัวกรองนี้ ลองเปลี่ยนสถานะหรือช่วงปี'}
-        </EmptyNote>
+        <EmptyNote>ยังไม่มีใบภาระงาน และตอนนี้ไม่มีรอบที่เปิดรับ เมื่อมีรอบเปิด สรุปจะเริ่มแสดงที่นี่</EmptyNote>
       ) : (
         <>
           <RoundVerdict
             round={round}
-            previous={previousRound(rounds, round)}
-            categoryFiltered={filters.category !== undefined}
+            previous={previousRound(allRounds, round)}
             mayCreate={canCreateSubmission(me.data ?? null)}
           />
 
-          <section aria-labelledby="round-chart" className="rounded-2xl border border-line bg-surface p-4 sm:p-6">
-            <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <h2 id="round-chart" className="text-base font-semibold text-ink">
-                  {categoryName ? `คะแนนรายรอบ หมวด ${categoryName}` : 'คะแนนรายรอบ'}
-                </h2>
-                <p className="mt-1 text-xs text-ink-muted">กดแท่งเพื่อดูรอบนั้นด้านบน ชี้ที่แท่งเพื่อดูคะแนนแต่ละหมวด</p>
-              </div>
-              <RoundChartLegend categories={categories} category={filters.category} />
+          <section aria-labelledby="round-history" className="rounded-2xl border border-line bg-surface p-4 sm:p-6">
+            <div className="mb-4">
+              <h2 id="round-history" className="text-base font-semibold text-ink">
+                {categoryName ? `ประวัติรายรอบ หมวด ${categoryName}` : 'ประวัติรายรอบ'}
+              </h2>
+              <p className="mt-1 text-xs text-ink-muted">ตัวกรองใช้กับกราฟและตารางในส่วนนี้ กดแท่งหรือหัวคอลัมน์เพื่อดูรอบนั้นด้านบน</p>
             </div>
-            <RoundChart rounds={rounds} selectedId={round.round_id} category={filters.category} hrefOf={hrefOf} />
+            <SummaryFilters
+              key={JSON.stringify(query)}
+              status={filters.status}
+              yearFrom={filters.yearFrom}
+              yearTo={filters.yearTo}
+              category={filters.category}
+              round={round.round_id}
+              years={years}
+              categories={categories}
+            />
+            {history.length === 0 ? (
+              <div className="mt-5">
+                <EmptyNote>ไม่มีรอบที่ตรงกับตัวกรองนี้ ลองเปลี่ยนสถานะหรือช่วงปี</EmptyNote>
+              </div>
+            ) : (
+              <>
+                <div className="mt-6 mb-4">
+                  <RoundChartLegend categories={categories} category={filters.category} />
+                </div>
+                <RoundChart rounds={history} selectedId={round.round_id} category={filters.category} hrefOf={hrefOf} />
+                <div className="mt-6 border-t border-line-soft pt-5">
+                  <h3 className="text-sm font-semibold text-ink">แต่ละหมวดในแต่ละรอบ</h3>
+                  <p className="mt-1 mb-3 text-xs text-ink-muted">
+                    คะแนนหลังตัดเพดาน สัดส่วนในรอบ เพิ่มหรือลดจากรอบก่อน และคะแนนที่ถูกตัด ช่องที่มีสีคือหมวดที่ได้คะแนนมากที่สุดของรอบ
+                  </p>
+                  <CategoryMatrix
+                    rounds={history}
+                    selectedId={round.round_id}
+                    category={filters.category}
+                    hrefOf={hrefOf}
+                  />
+                </div>
+              </>
+            )}
           </section>
 
           <div
             className={`grid items-start gap-6 ${hasPublications ? 'lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]' : ''}`}
           >
-            <RoundEntries work={work} round={round} categoryName={categoryName} />
+            <RoundEntries work={work} round={round} />
             <RoundPublications work={work} round={round} />
           </div>
         </>
@@ -180,17 +199,35 @@ function Figure({ label, children, note }: { label: string; children: ReactNode;
   );
 }
 
-function RoundVerdict({
-  round,
-  previous,
-  categoryFiltered,
-  mayCreate,
-}: {
-  round: WorkRound;
-  previous?: WorkRound;
-  categoryFiltered: boolean;
-  mayCreate: boolean;
-}) {
+function Insight({ icon: Icon, label, children }: { icon: LucideIcon; label: string; children: ReactNode }) {
+  return (
+    <div className="rounded-xl border border-line-soft p-3">
+      <dt className="flex items-center gap-1.5 text-xs text-ink-muted">
+        <Icon aria-hidden size={14} strokeWidth={1.75} />
+        {label}
+      </dt>
+      <dd className="mt-1.5">{children}</dd>
+    </div>
+  );
+}
+
+function InsightName({ code, name, children }: { code: string; name: string; children?: ReactNode }) {
+  return (
+    <p className="flex items-center gap-2 text-sm font-semibold text-ink">
+      <span aria-hidden className="size-2.5 shrink-0 rounded-sm" style={{ background: categoryColor(code) }} />
+      <span className="min-w-0 truncate">
+        {name}
+        {children}
+      </span>
+    </p>
+  );
+}
+
+function InsightNote({ children }: { children: ReactNode }) {
+  return <p className="mt-0.5 text-xs text-ink-muted">{children}</p>;
+}
+
+function RoundVerdict({ round, previous, mayCreate }: { round: WorkRound; previous?: WorkRound; mayCreate: boolean }) {
   const sheet = round.submission;
   const shortfall = shortfallOf(round);
   const passed = !!shortfall && shortfall.points === 0 && shortfall.credits === 0;
@@ -211,6 +248,8 @@ function RoundVerdict({
         .slice(0, 3)
     : [];
   const change = changeOf(round, previous);
+  const changes = categoryChanges(round, previous);
+  const insights = insightsOf(round, previous);
   const sheetHref = sheet ? `/manage/submissions/${sheet.submission_id}` : undefined;
   const actionable = !!sheet && !isFinal(sheet.status) && round.is_open;
 
@@ -269,7 +308,6 @@ function RoundVerdict({
               </h2>
               <p className="mt-1 text-sm text-ink-muted">
                 {isFinal(sheet.status) ? 'ผลที่อนุมัติแล้ว' : 'คะแนนจากใบที่ยังเปลี่ยนได้'} คิดจากทุกหมวด
-                {categoryFiltered ? ' ไม่ขึ้นกับตัวกรองหมวด' : ''}
               </p>
 
               <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-line-soft">
@@ -325,8 +363,61 @@ function RoundVerdict({
           </div>
 
           <div className="border-t border-line-soft px-4 py-4 sm:px-6 sm:py-5">
-            <h3 className="text-sm font-semibold text-ink">คะแนนแต่ละหมวดเทียบเพดาน</h3>
-            <ul className="mt-1 divide-y divide-line-soft">
+            <h3 className="text-sm font-semibold text-ink">แต่ละหมวดในรอบนี้</h3>
+            <dl className="mt-3 grid gap-3 sm:grid-cols-3">
+              <Insight icon={Crown} label="ทำมากที่สุด">
+                {insights.top ? (
+                  <>
+                    <InsightName code={insights.top.code} name={insights.top.name} />
+                    <InsightNote>{Math.round(insights.top.share * 100)}% ของคะแนนรอบนี้</InsightNote>
+                  </>
+                ) : (
+                  <InsightNote>ยังไม่มีคะแนน</InsightNote>
+                )}
+              </Insight>
+              <Insight icon={Scissors} label="เกินเพดาน ถูกตัดออก">
+                {insights.overCap.length > 0 ? (
+                  <>
+                    <InsightName code={insights.overCap[0].code} name={insights.overCap[0].name}>
+                      <span className="font-normal text-amber-800 tabular-nums">
+                        {' '}
+                        −{formatNumber(Math.round(insights.overCap[0].lost))}
+                      </span>
+                    </InsightName>
+                    <InsightNote>
+                      {insights.overCap.length > 1
+                        ? `และ${insights.overCap
+                            .slice(1)
+                            .map((c) => `${c.name} ${formatNumber(Math.round(c.lost))}`)
+                            .join(', ')}`
+                        : 'ทำเพิ่มในหมวดนี้ไม่ได้คะแนนแล้ว'}
+                    </InsightNote>
+                  </>
+                ) : (
+                  <InsightNote>ไม่มีหมวดที่เกินเพดาน</InsightNote>
+                )}
+              </Insight>
+              <Insight
+                icon={insights.biggestMove && insights.biggestMove.diff < 0 ? TrendingDown : TrendingUp}
+                label="ขยับมากที่สุด"
+              >
+                {insights.biggestMove ? (
+                  <>
+                    <InsightName code={insights.biggestMove.code} name={insights.biggestMove.name}>
+                      <span className="font-normal text-ink-muted tabular-nums">
+                        {' '}
+                        {insights.biggestMove.diff > 0 ? '+' : '−'}
+                        {formatNumber(Math.round(Math.abs(insights.biggestMove.diff)))}
+                      </span>
+                    </InsightName>
+                    <InsightNote>เทียบรอบ {insights.biggestMove.from}</InsightNote>
+                  </>
+                ) : (
+                  <InsightNote>{previous ? 'ทุกหมวดเท่าเดิม' : 'ยังไม่มีรอบก่อนให้เทียบ'}</InsightNote>
+                )}
+              </Insight>
+            </dl>
+            <ul className="mt-4 divide-y divide-line-soft">
               {sheet.categories.map((category) => {
                 const lost = category.raw_score - category.capped_score;
                 const share = category.cap > 0 ? Math.min(category.capped_score / category.cap, 1) : 0;
@@ -346,6 +437,13 @@ function RoundVerdict({
                     <p className="text-right text-sm tabular-nums sm:order-last">
                       <span className="font-semibold text-ink">{formatScore(category.capped_score)}</span>
                       <span className="text-ink-muted"> / {formatNumber(category.cap)}</span>
+                      {changes && Math.round(changes.get(category.code) ?? 0) !== 0 ? (
+                        <span className="block text-[11px] text-ink-muted">
+                          {(changes.get(category.code) ?? 0) > 0 ? '+' : '−'}
+                          {formatNumber(Math.round(Math.abs(changes.get(category.code) ?? 0)))} จากรอบ{' '}
+                          {previous ? roundLabel(previous) : ''}
+                        </span>
+                      ) : null}
                     </p>
                     <div className="col-span-2 flex items-center gap-3 sm:col-span-1">
                       <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink/[0.06]" aria-hidden>
@@ -428,7 +526,7 @@ function Card({
   );
 }
 
-function RoundEntries({ work, round, categoryName }: { work: LecturerWork; round: WorkRound; categoryName?: string }) {
+function RoundEntries({ work, round }: { work: LecturerWork; round: WorkRound }) {
   if (!round.submission) return null;
   const sheetHref = `/manage/submissions/${round.submission.submission_id}`;
   const groups = entriesOfRound(work, round.round_id);
@@ -438,7 +536,7 @@ function RoundEntries({ work, round, categoryName }: { work: LecturerWork; round
 
   return (
     <Card
-      title={`รายการในใบ รอบ ${roundLabel(round)}${categoryName ? ` หมวด ${categoryName}` : ''}`}
+      title={`รายการในใบ รอบ ${roundLabel(round)}`}
       description={
         entries.length > 0
           ? `${entries.length} รายการ${withoutEvidence > 0 ? ` · ยังไม่มีไฟล์หลักฐาน ${withoutEvidence}` : ' · มีไฟล์หลักฐานครบ'}`
@@ -451,7 +549,7 @@ function RoundEntries({ work, round, categoryName }: { work: LecturerWork; round
       }
     >
       {groups.length === 0 ? (
-        <EmptyNote>{categoryName ? 'ไม่มีรายการในหมวดนี้' : 'ใบนี้ยังไม่มีรายการ'}</EmptyNote>
+        <EmptyNote>ใบนี้ยังไม่มีรายการ</EmptyNote>
       ) : (
         <ul className="divide-y divide-line-soft border-y border-line-soft">
           {groups.map((group) => {
@@ -538,8 +636,6 @@ function RoundEntries({ work, round, categoryName }: { work: LecturerWork; round
 }
 
 function RoundPublications({ work, round }: { work: LecturerWork; round: WorkRound }) {
-  // The API leaves publications out when a category other than academic work is filtered
-  if (work.filters.category && work.filters.category !== '2') return null;
   const { all, unclaimed } = publicationsOfYear(work, round.academic_year);
   if (all.length === 0) return null;
   const unclaimedIds = new Set(unclaimed.map((p) => p.publication_id));

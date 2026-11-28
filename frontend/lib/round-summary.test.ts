@@ -3,18 +3,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { LecturerWork, SubmissionStatus, WorkRound } from '../types/backend';
-import {
-  defaultRound,
-  filterRounds,
-  previousRound,
-  publicationsOfYear,
-  shortfallOf,
-} from './round-summary.ts';
+import { defaultRound, filterRounds, previousRound, publicationsOfYear, shortfallOf } from './round-summary.ts';
 
 function round(
   id: number,
   year: number,
-  options: { open?: boolean; due?: string | null; status?: SubmissionStatus; total?: number; credits?: number } = {}
+  options: { open?: boolean; due?: string | null; status?: SubmissionStatus; total?: number; credits?: number } = {},
 ): WorkRound {
   return {
     round_id: id,
@@ -50,15 +44,15 @@ test('rounds come oldest first, and "approved only" keeps final sheets', () => {
   ];
   assert.deepEqual(
     filterRounds(rounds, { status: 'all' }).map((r) => r.round_id),
-    [1, 2, 3, 4]
+    [1, 2, 3, 4],
   );
   assert.deepEqual(
     filterRounds(rounds, { status: 'approved' }).map((r) => r.round_id),
-    [1, 2]
+    [1, 2],
   );
   assert.deepEqual(
     filterRounds(rounds, { status: 'all', yearFrom: 2568, yearTo: 2569 }).map((r) => r.round_id),
-    [2, 3]
+    [2, 3],
   );
 });
 
@@ -150,8 +144,53 @@ test('a publication counts as claimed when any entry in any round links it', () 
   assert.deepEqual(unclaimed, []);
   assert.deepEqual(
     publicationsOfYear({ ...work, years: [work.years[0]] } as LecturerWork, 2568).unclaimed.map(
-      (p) => p.publication_id
+      (p) => p.publication_id,
     ),
-    [8]
+    [8],
   );
+});
+
+test('insights name the heaviest category, the cuts and the biggest move', async () => {
+  const { insightsOf, categoryChanges } = await import('./round-summary.ts');
+  const sheet = (categories: [string, number, number][]) => ({
+    ...round(2, 2568, { status: 'draft' }),
+    submission: {
+      submission_id: 's',
+      status: 'draft' as const,
+      raw_total: 0,
+      capped_total: 0,
+      teaching_credits: 0,
+      categories: categories.map(([code, raw, capped]) => ({
+        code,
+        name_th: `หมวด ${code}`,
+        cap: 900,
+        raw_score: raw,
+        capped_score: capped,
+      })),
+    },
+  });
+  const before = sheet([
+    ['1', 200, 200],
+    ['2', 0, 0],
+  ]);
+  const now = sheet([
+    ['1', 1153, 333],
+    ['2', 600, 600],
+  ]);
+  const insights = insightsOf(now, before);
+  assert.equal(insights.top?.code, '2');
+  assert.equal(Math.round((insights.top?.share ?? 0) * 100), 64);
+  assert.deepEqual(
+    insights.overCap.map((c) => [c.code, c.lost]),
+    [['1', 820]],
+  );
+  assert.deepEqual([insights.biggestMove?.code, insights.biggestMove?.diff], ['2', 600]);
+  assert.deepEqual(
+    [...(categoryChanges(now, before) ?? [])],
+    [
+      ['1', 133],
+      ['2', 600],
+    ],
+  );
+  assert.equal(insightsOf(now).biggestMove, undefined);
 });
