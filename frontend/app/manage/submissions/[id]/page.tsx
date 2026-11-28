@@ -40,6 +40,8 @@ import {
   getSubmission,
   getSubmissionSummary,
   getSubmissionTotals,
+  getTeachingOffering,
+  listTeachingOfferings,
   listApprovals,
   listReviewerAssignments,
   listMyReviewAssignments,
@@ -63,6 +65,7 @@ import {
   formatDateTime,
   formatNumber,
   formatScore,
+  offeringLabel,
 } from '@/lib/backend/labels';
 import type { Entry, RubricFormSection, RubricItem } from '@/types/backend';
 
@@ -140,6 +143,29 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
       .map((publication) => [publication.publication_id, publication])
   );
 
+  // Teaching offerings: the owner's confirmed ones of this round's year to pick from, and the
+  // ones already claimed here (shown on the line)
+  const ownerOfferings =
+    editable && round
+      ? ((await settle(listTeachingOfferings(submission.lecturer_id, { academic_year: round.academic_year }))).data
+          ?.items ?? [])
+      : [];
+  const claimedIds = new Set(submission.entries.map((entry) => entry.teaching_offering_id).filter(Boolean));
+  const offeringById = new Map(
+    (
+      await Promise.all(
+        [...claimedIds].map(async (offeringId) => (await settle(getTeachingOffering(offeringId as string))).data)
+      )
+    )
+      .filter((offering) => offering !== null)
+      .map((offering) => [offering.id, offering])
+  );
+  const freeOfferings = ownerOfferings.filter((o) => o.confirmed_by_owner && !claimedIds.has(o.id));
+  const offeringsFor = (entry: Entry) =>
+    ownerOfferings.filter(
+      (o) => o.confirmed_by_owner && (!claimedIds.has(o.id) || o.id === entry.teaching_offering_id)
+    );
+
   // Evidence for every entry, assessments for the ranged ones (small numbers per form)
   const [evidence, assessments] = await Promise.all([
     Promise.all(submission.entries.map((entry) => settle(listEvidence(entry.id)))),
@@ -201,20 +227,245 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
         <Stat label="รอผู้บริหารประเมิน" value={summary.pending_assessments} hint="รายการที่ยังไม่มีค่าประเมิน" />
       </div>
 
-      <Section title="คะแนนรายหมวด" description={totals ? 'คำนวณสดจากรายการ · ด้านขวาคือยอดที่ระบบ freeze ไว้ตอนส่ง' : 'คำนวณสดจากรายการ'}>
-        <Table head={['หมวด', 'เพดาน', 'คะแนนดิบ', 'หลังตัดเพดาน', ...(totals ? ['ยอดที่ freeze'] : [])]}>
-          {summary.categories.map((category) => (
-            <tr key={category.category_id}>
-              <Td className="font-medium text-ink">{category.code} {category.name_th}</Td>
-              <Td>{formatNumber(category.cap)}</Td>
-              <Td>{formatScore(category.raw_score)}</Td>
-              <Td className="font-semibold">{formatScore(category.capped_score)}</Td>
-              {totals ? (
-                <Td>{formatScore(totals.categories.find((c) => c.category_id === category.category_id)?.capped_score)}</Td>
+      <Section
+        title="สรุปรายหมวด"
+        description="แตะแถวเพื่อดูรายการของหมวดนั้น คะแนนคำนวณสดจากรายการ"
+      >
+        <div className="space-y-3">
+      {!editable ? (
+        <Notice>ใบอยู่ในสถานะที่แก้รายการไม่ได้ (แก้ได้เฉพาะตอนเป็นร่างหรือถูกตีกลับ)</Notice>
+      ) : null}
+      {form.categories.map((category) => {
+        const categorySections = sections.filter((s) => s.category.id === category.id);
+        const entriesInCategory = submission.entries.filter((entry) =>
+          categorySections.some((s) => s.section.id === items.get(entry.item_id)?.section_id)
+        );
+        const score = summary.categories.find((c) => c.category_id === category.id);
+        const frozen = totals?.categories.find((c) => c.category_id === category.id)?.capped_score;
+        const pendingInCategory = entriesInCategory.filter((entry) => !entry.confirmed_by_owner).length;
+        return (
+          <details key={category.id} className="group rounded-lg border border-line bg-surface">
+            <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
+              <span aria-hidden className="text-ink-muted transition-transform group-open:rotate-90">▸</span>
+              <span className="min-w-0 flex-1 basis-48">
+                <span className="block font-semibold text-ink">
+                  หมวด {category.code} {category.name_th}
+                </span>
+                <span className="block text-xs text-ink-muted">
+                  {entriesInCategory.length === 0 ? 'ยังไม่มีรายการ' : `${entriesInCategory.length} รายการ`}
+                  {pendingInCategory > 0 ? (
+                    <span className="ml-3 inline-flex items-center gap-1.5 text-amber-800">
+                      <span aria-hidden className="h-2 w-2 rounded-full bg-amber-500" />
+                      รอยืนยัน {pendingInCategory}
+                    </span>
+                  ) : null}
+                </span>
+              </span>
+              <span className="text-right">
+                <span className="block text-lg font-bold tabular-nums text-ink">
+                  {formatScore(score?.capped_score ?? 0)}
+                  <span className="text-sm font-normal text-ink-muted"> / {formatNumber(category.cap)}</span>
+                </span>
+                {score && score.raw_score !== score.capped_score ? (
+                  <span className="block text-xs text-ink-muted">ตัดเพดานจาก {formatScore(score.raw_score)}</span>
+                ) : null}
+              </span>
+            </summary>
+            <div className="space-y-4 border-t border-line-soft p-4">
+              {frozen !== undefined ? (
+                <p className="text-xs text-ink-muted">ยอดที่ระบบ freeze ไว้ตอนส่ง: {formatScore(frozen)}</p>
               ) : null}
-            </tr>
-          ))}
-        </Table>
+            {editable ? (
+              <details className="group rounded-lg border border-line-soft">
+                <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold text-brand">
+                  <span className="text-lg leading-none group-open:hidden">+</span>
+                  <span className="hidden text-lg leading-none group-open:inline">−</span>
+                  เพิ่มรายการในหมวด {category.code} {category.name_th}
+                </summary>
+                <div className="space-y-3 border-t border-line-soft p-4">
+                  {!isOwner ? (
+                    <p className="text-xs text-ink-muted">
+                      กรอกแทนอาจารย์ได้ รายการที่กรอกแทนต้องให้อาจารย์ยืนยันก่อนนับเป็นข้อมูลจริง
+                    </p>
+                  ) : null}
+                  <ActionForm action={createEntry.bind(null, id)} submitLabel="เพิ่มรายการ" resetOnSuccess>
+                    <EntryFields
+                      key={`${category.id}-${submission.entries.length}`}
+                      form={form}
+                      categoryId={category.id}
+                      publications={myPublications}
+                      offerings={freeOfferings}
+                      offeringYear={round?.academic_year}
+                    />
+                  </ActionForm>
+                </div>
+              </details>
+            ) : null}
+            {entriesInCategory.length === 0 ? (
+              <EmptyNote>ยังไม่มีรายการในหมวดนี้</EmptyNote>
+            ) : (
+              <ul className="space-y-3">
+                {entriesInCategory.map((entry) => {
+                  const item = items.get(entry.item_id);
+                  const section = categorySections.find((s) => s.section.id === item?.section_id)?.section;
+                  const files = evidenceOf.get(entry.id);
+                  const given = assessmentsOf.get(entry.id);
+                  return (
+                    <li key={entry.id} className="rounded-lg border border-line p-4">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-xs text-ink-muted">
+                            {section?.code} {section?.name_th}
+                          </p>
+                          <p className="font-semibold text-ink">
+                            {item?.label_th ?? `item #${entry.item_id}`}
+                            {!entry.confirmed_by_owner ? (
+                              <Badge className="ml-2 border-amber-200 bg-amber-50 text-amber-800">
+                                รอยืนยันจากอาจารย์
+                              </Badge>
+                            ) : null}
+                          </p>
+                          <p className="mt-1 text-sm text-ink-muted">
+                            {[
+                              entry.title,
+                              entry.course_code && `วิชา ${entry.course_code}${entry.section_no ? ` (${entry.section_no})` : ''}`,
+                              entry.student_count !== null && `นศ. ${entry.student_count} คน`,
+                              `${formatNumber(entry.quantity)} ${item ? UNIT_LABEL[item.unit] : ''}`,
+                              entry.participation_pct !== 100 && `มีส่วนร่วม ${formatNumber(entry.participation_pct)}%`,
+                              entry.credits !== null && `หน่วยกิตสอน ${formatNumber(entry.credits)}`,
+                              detailsText(entry),
+                              entry.data_source !== 'manual' && DATA_SOURCE_LABEL[entry.data_source],
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </p>
+                          {entry.publication_id && linked.get(entry.publication_id) ? (
+                            <p className="mt-1 text-xs text-ink-muted">
+                              ผลงานที่ผูก:{' '}
+                              <Link href={`/manage/publications/${entry.publication_id}`} className={linkClass}>
+                                {linked.get(entry.publication_id)?.title}
+                              </Link>
+                            </p>
+                          ) : null}
+                          {entry.teaching_offering_id && offeringById.get(entry.teaching_offering_id) ? (
+                            <p className="mt-1 text-xs text-ink-muted">
+                              การเปิดสอนที่ผูก:{' '}
+                              <Link href="/manage/teaching-offerings" className={linkClass}>
+                                {offeringLabel(offeringById.get(entry.teaching_offering_id)!)}
+                              </Link>
+                            </p>
+                          ) : null}
+                          {entry.note ? <p className="mt-1 text-xs text-ink-muted">หมายเหตุ: {entry.note}</p> : null}
+                        </div>
+                        <div className="text-right">
+                          <p className="text-lg font-bold text-ink">{formatScore(entry.score)}</p>
+                          <p className="text-xs text-ink-muted">
+                            {entry.weight_applied !== null
+                              ? `น้ำหนัก ${formatNumber(entry.weight_applied)}`
+                              : item?.weight_mode === 'ranged'
+                                ? 'รอ/ตามค่าประเมิน'
+                                : ''}
+                          </p>
+                        </div>
+                      </div>
+
+                      {given?.data && given.data.items.length > 0 ? (
+                        <div className="mt-3 rounded-lg bg-surface-alt px-3 py-2 text-xs text-ink-muted">
+                          ค่าประเมิน:{' '}
+                          {given.data.items
+                            .map((a) => `${lecturerName.get(a.assessor_id) ?? 'ผู้ประเมิน'} (${POSITION_LABEL[a.position_used]}) ${formatNumber(a.value_given)}`)
+                            .join(' · ')}
+                        </div>
+                      ) : null}
+
+                      <div className="mt-3 border-t border-line-soft pt-3">
+                        <p className="mb-2 text-xs font-semibold text-ink-muted">ไฟล์หลักฐาน</p>
+                        {files?.error ? (
+                          <p className="text-xs text-brand">{files.error}</p>
+                        ) : files?.data?.items.length ? (
+                          <ul className="mb-2 space-y-1 text-sm">
+                            {files.data.items.map((file) => (
+                              <li key={file.id} className="flex flex-wrap items-center gap-2">
+                                {file.status === 'uploaded' ? (
+                                  <a href={`/manage/evidence/${file.id}`} className={linkClass}>{file.file_name}</a>
+                                ) : (
+                                  <span className="text-ink-muted">{file.file_name}</span>
+                                )}
+                                <span className="text-xs text-ink-muted">
+                                  {[file.label, formatBytes(file.size_bytes)].filter(Boolean).join(' · ')}
+                                </span>
+                                {file.status === 'pending' ? <Badge>ยังอัปโหลดไม่เสร็จ</Badge> : null}
+                                {editable ? (
+                                  <ActionForm
+                                    inline
+                                    variant="danger"
+                                    submitLabel="ลบ"
+                                    confirmText={`ลบไฟล์ ${file.file_name}?`}
+                                    action={deleteEvidence.bind(null, file.id)}
+                                  />
+                                ) : null}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="mb-2 text-xs text-ink-muted">ยังไม่มีไฟล์</p>
+                        )}
+                        {editable ? (
+                          <FileUpload
+                            withLabel
+                            accept="application/pdf,image/jpeg,image/png"
+                            start={startEvidenceUpload.bind(null, entry.id)}
+                            finish={finishEvidenceUpload}
+                            submitLabel="แนบไฟล์"
+                          />
+                        ) : null}
+                      </div>
+
+                      {isOwner &&
+                      !entry.confirmed_by_owner &&
+                      EDITABLE_STATUSES.includes(submission.status) ? (
+                        <div className="mt-3 border-t border-line-soft pt-3">
+                          <ActionForm
+                            inline
+                            submitLabel="ยืนยันรายการนี้"
+                            action={confirmEntry.bind(null, entry.id)}
+                          />
+                        </div>
+                      ) : null}
+
+                      {editable ? (
+                        <details className="mt-3 border-t border-line-soft pt-3">
+                          <summary className="cursor-pointer text-sm font-semibold text-brand">แก้ไข / ลบรายการ</summary>
+                          <div className="mt-3 space-y-3">
+                            <ActionForm action={updateEntry.bind(null, entry.id)} variant="secondary">
+                              <EntryFields
+                                form={form}
+                                entry={entry}
+                                publications={myPublications}
+                                offerings={offeringsFor(entry)}
+                                offeringYear={round?.academic_year}
+                              />
+                            </ActionForm>
+                            <ActionForm
+                              inline
+                              variant="danger"
+                              submitLabel="ลบรายการ"
+                              confirmText="ลบรายการนี้ รวมไฟล์แนบ?"
+                              action={deleteEntry.bind(null, entry.id)}
+                            />
+                          </div>
+                        </details>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            </div>
+          </details>
+        );
+      })}
+        </div>
       </Section>
 
       <Section
@@ -302,192 +553,6 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
           </Table>
         )}
       </Section>
-
-      {!editable ? (
-        <Notice>ใบอยู่ในสถานะที่แก้รายการไม่ได้ (แก้ได้เฉพาะตอนเป็นร่างหรือถูกตีกลับ)</Notice>
-      ) : null}
-
-      <h2 className="text-lg font-bold text-ink">รอบ {round?.name_th ?? ''}</h2>
-
-      {form.categories.map((category) => {
-        const categorySections = sections.filter((s) => s.category.id === category.id);
-        const entriesInCategory = submission.entries.filter((entry) =>
-          categorySections.some((s) => s.section.id === items.get(entry.item_id)?.section_id)
-        );
-        return (
-          <Section
-            key={category.id}
-            title={`หมวด ${category.code} ${category.name_th}`}
-            description={`${entriesInCategory.length} รายการ · เพดาน ${formatNumber(category.cap)}`}
-          >
-            {editable ? (
-              <details className="group mb-4 rounded-lg border border-line-soft">
-                <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold text-brand">
-                  <span className="text-lg leading-none group-open:hidden">+</span>
-                  <span className="hidden text-lg leading-none group-open:inline">−</span>
-                  เพิ่มรายการในหมวด {category.code} {category.name_th}
-                </summary>
-                <div className="space-y-3 border-t border-line-soft p-4">
-                  {!isOwner ? (
-                    <p className="text-xs text-ink-muted">
-                      กรอกแทนอาจารย์ได้ รายการที่กรอกแทนต้องให้อาจารย์ยืนยันก่อนนับเป็นข้อมูลจริง
-                    </p>
-                  ) : null}
-                  <ActionForm action={createEntry.bind(null, id)} submitLabel="เพิ่มรายการ" resetOnSuccess>
-                    <EntryFields form={form} categoryId={category.id} publications={myPublications} />
-                  </ActionForm>
-                </div>
-              </details>
-            ) : null}
-            {entriesInCategory.length === 0 ? (
-              <EmptyNote>ยังไม่มีรายการในหมวดนี้</EmptyNote>
-            ) : (
-              <ul className="space-y-3">
-                {entriesInCategory.map((entry) => {
-                  const item = items.get(entry.item_id);
-                  const section = categorySections.find((s) => s.section.id === item?.section_id)?.section;
-                  const files = evidenceOf.get(entry.id);
-                  const given = assessmentsOf.get(entry.id);
-                  return (
-                    <li key={entry.id} className="rounded-lg border border-line p-4">
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="text-xs text-ink-muted">
-                            {section?.code} {section?.name_th}
-                          </p>
-                          <p className="font-semibold text-ink">
-                            {item?.label_th ?? `item #${entry.item_id}`}
-                            {!entry.confirmed_by_owner ? (
-                              <Badge className="ml-2 border-amber-200 bg-amber-50 text-amber-800">
-                                รอยืนยันจากอาจารย์
-                              </Badge>
-                            ) : null}
-                          </p>
-                          <p className="mt-1 text-sm text-ink-muted">
-                            {[
-                              entry.title,
-                              entry.course_code && `วิชา ${entry.course_code}${entry.section_no ? ` (${entry.section_no})` : ''}`,
-                              entry.student_count !== null && `นศ. ${entry.student_count} คน`,
-                              `${formatNumber(entry.quantity)} ${item ? UNIT_LABEL[item.unit] : ''}`,
-                              entry.participation_pct !== 100 && `มีส่วนร่วม ${formatNumber(entry.participation_pct)}%`,
-                              entry.credits !== null && `หน่วยกิตสอน ${formatNumber(entry.credits)}`,
-                              detailsText(entry),
-                              entry.data_source !== 'manual' && DATA_SOURCE_LABEL[entry.data_source],
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')}
-                          </p>
-                          {entry.publication_id && linked.get(entry.publication_id) ? (
-                            <p className="mt-1 text-xs text-ink-muted">
-                              ผลงานที่ผูก:{' '}
-                              <Link href={`/manage/publications/${entry.publication_id}`} className={linkClass}>
-                                {linked.get(entry.publication_id)?.title}
-                              </Link>
-                            </p>
-                          ) : null}
-          {entry.note ? <p className="mt-1 text-xs text-ink-muted">หมายเหตุ: {entry.note}</p> : null}
-                        </div>
-                        <div className="text-right">
-                          <p className="text-lg font-bold text-ink">{formatScore(entry.score)}</p>
-                          <p className="text-xs text-ink-muted">
-                            {entry.weight_applied !== null
-                              ? `น้ำหนัก ${formatNumber(entry.weight_applied)}`
-                              : item?.weight_mode === 'ranged'
-                                ? 'รอ/ตามค่าประเมิน'
-                                : ''}
-                          </p>
-                        </div>
-                      </div>
-
-                      {given?.data && given.data.items.length > 0 ? (
-                        <div className="mt-3 rounded-lg bg-surface-alt px-3 py-2 text-xs text-ink-muted">
-                          ค่าประเมิน:{' '}
-                          {given.data.items
-                            .map((a) => `${lecturerName.get(a.assessor_id) ?? 'ผู้ประเมิน'} (${POSITION_LABEL[a.position_used]}) ${formatNumber(a.value_given)}`)
-                            .join(' · ')}
-                        </div>
-                      ) : null}
-
-                      <div className="mt-3 border-t border-line-soft pt-3">
-                        <p className="mb-2 text-xs font-semibold text-ink-muted">ไฟล์หลักฐาน</p>
-                        {files?.error ? (
-                          <p className="text-xs text-brand">{files.error}</p>
-                        ) : files?.data?.items.length ? (
-                          <ul className="mb-2 space-y-1 text-sm">
-                            {files.data.items.map((file) => (
-                              <li key={file.id} className="flex flex-wrap items-center gap-2">
-                                {file.status === 'uploaded' ? (
-                                  <a href={`/manage/evidence/${file.id}`} className={linkClass}>{file.file_name}</a>
-                                ) : (
-                                  <span className="text-ink-muted">{file.file_name}</span>
-                                )}
-                                <span className="text-xs text-ink-muted">
-                                  {[file.label, formatBytes(file.size_bytes)].filter(Boolean).join(' · ')}
-                                </span>
-                                {file.status === 'pending' ? <Badge>ยังอัปโหลดไม่เสร็จ</Badge> : null}
-                                {editable ? (
-                                  <ActionForm
-                                    inline
-                                    variant="danger"
-                                    submitLabel="ลบ"
-                                    confirmText={`ลบไฟล์ ${file.file_name}?`}
-                                    action={deleteEvidence.bind(null, file.id)}
-                                  />
-                                ) : null}
-                              </li>
-                            ))}
-                          </ul>
-                        ) : (
-                          <p className="mb-2 text-xs text-ink-muted">ยังไม่มีไฟล์</p>
-                        )}
-                        {editable ? (
-                          <FileUpload
-                            withLabel
-                            accept="application/pdf,image/jpeg,image/png"
-                            start={startEvidenceUpload.bind(null, entry.id)}
-                            finish={finishEvidenceUpload}
-                            submitLabel="แนบไฟล์"
-                          />
-                        ) : null}
-                      </div>
-
-                      {isOwner &&
-                      !entry.confirmed_by_owner &&
-                      EDITABLE_STATUSES.includes(submission.status) ? (
-                        <div className="mt-3 border-t border-line-soft pt-3">
-                          <ActionForm
-                            inline
-                            submitLabel="ยืนยันรายการนี้"
-                            action={confirmEntry.bind(null, entry.id)}
-                          />
-                        </div>
-                      ) : null}
-
-                      {editable ? (
-                        <details className="mt-3 border-t border-line-soft pt-3">
-                          <summary className="cursor-pointer text-sm font-semibold text-brand">แก้ไข / ลบรายการ</summary>
-                          <div className="mt-3 space-y-3">
-                            <ActionForm action={updateEntry.bind(null, entry.id)} variant="secondary">
-                              <EntryFields form={form} entry={entry} publications={myPublications} />
-                            </ActionForm>
-                            <ActionForm
-                              inline
-                              variant="danger"
-                              submitLabel="ลบรายการ"
-                              confirmText="ลบรายการนี้ รวมไฟล์แนบ?"
-                              action={deleteEntry.bind(null, entry.id)}
-                            />
-                          </div>
-                        </details>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </Section>
-        );
-      })}
 
       <p className="text-xs text-ink-muted">
         ยังไม่มีไฟล์ PDF ของใบ (backend ตอบ 501) · สร้างเมื่อ {formatDateTime(submission.created_at)}

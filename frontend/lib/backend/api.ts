@@ -31,6 +31,7 @@ import type {
   SubmissionStatus,
   SubmissionSummary,
   SubmissionTotals,
+  TeachingOffering,
   Verification,
   AuditLogEntry,
   MyReviewAssignment,
@@ -128,6 +129,17 @@ export const listPublications = (query: {
 }) => backend<PageResponse<Publication>>('GET', '/publications', { query });
 
 export const getPublication = (id: number) => backendOrNull<Publication>(`/publications/${id}`);
+
+export const listTeachingOfferings = (
+  lecturerId: string,
+  query: { academic_year?: number; term?: number } = {}
+) =>
+  backend<PageResponse<TeachingOffering>>('GET', `/lecturers/${lecturerId}/teaching-offerings`, {
+    query: { ...query, limit: MAX_PAGE },
+  });
+
+export const getTeachingOffering = (id: string) =>
+  backendOrNull<TeachingOffering>(`/teaching-offerings/${id}`);
 
 export const getPublicationVerification = (id: number) =>
   backend<Verification>('GET', `/publications/${id}/verification`);

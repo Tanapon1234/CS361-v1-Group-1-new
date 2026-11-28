@@ -35,6 +35,7 @@ const GROUPS: Group[] = [
     items: [
       { href: '/manage/submissions', label: 'ใบภาระงาน' },
       { href: '/manage/summary', label: 'สรุปผลงานของฉัน' },
+      { href: '/manage/teaching-offerings', label: 'การเปิดสอนของฉัน' },
       { href: '/manage/assessments', label: 'งานประเมินของฉัน', needs: 'assess' },
       {
         href: '/manage/rounds',
@@ -75,6 +76,7 @@ function lecturerGroups(selfId: string | null): Group[] {
       items: [
         { href: '/manage/submissions', label: 'ใบภาระงานของฉัน' },
         { href: '/manage/summary', label: 'สรุปผลงานของฉัน' },
+        { href: '/manage/teaching-offerings', label: 'การเปิดสอนของฉัน' },
         { href: '/manage/assessments', label: 'งานประเมินของฉัน', needs: 'assess' },
         { href: '/manage/rounds', label: 'รอบประเมิน', alsoActiveOn: ['/manage/rubrics'] },
       ],

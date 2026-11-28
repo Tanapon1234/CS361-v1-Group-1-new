@@ -96,7 +96,7 @@ export function FileUpload({
 
   return (
     <form ref={formRef} onSubmit={upload} className="flex flex-wrap items-center gap-2">
-      <input type="file" name="file" accept={accept} required className="text-sm" aria-label="ไฟล์" />
+      <input type="file" name="file" accept={accept} required className="min-w-0 max-w-full text-sm" aria-label="ไฟล์" />
       {withLabel ? (
         <input name="label" placeholder="คำอธิบายไฟล์ (ไม่บังคับ)" maxLength={255} className={`${inputClass} sm:w-56`} aria-label="คำอธิบายไฟล์" />
       ) : null}

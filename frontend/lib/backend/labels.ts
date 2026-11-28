@@ -8,6 +8,7 @@ import type {
   Role,
   SignerRole,
   SubmissionStatus,
+  TeachingOffering,
   VerificationStatus,
   WeightMode,
 } from '@/types/backend';
@@ -158,4 +159,23 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** Term of a teaching offering (V4 #354); 3 is the summer session */
+export const TERM_LABEL: Record<number, string> = {
+  1: 'ภาคเรียนที่ 1',
+  2: 'ภาคเรียนที่ 2',
+  3: 'ภาคฤดูร้อน',
+};
+
+/** One line to pick a teaching offering by: term/year, course (section), title */
+export function offeringLabel(offering: TeachingOffering): string {
+  const when = offering.term ? `${offering.term}/${offering.academic_year}` : `${offering.academic_year} (ไม่ระบุภาคเรียน)`;
+  return [
+    when,
+    `${offering.course_code}${offering.section_no ? ` (${offering.section_no})` : ''}`,
+    offering.title,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }

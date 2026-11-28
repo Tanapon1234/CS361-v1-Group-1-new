@@ -1,10 +1,18 @@
 'use client';
 
+import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
-import { Field, inputClass } from '@/components/manage/ui';
-import { POSITION_LABEL, UNIT_LABEL, formatNumber } from '@/lib/backend/labels';
-import type { Entry, FieldSpec, RubricForm, RubricFormSection, RubricItem } from '@/types/backend';
+import { Field, inputClass, linkClass } from '@/components/manage/ui';
+import { POSITION_LABEL, UNIT_LABEL, formatNumber, offeringLabel } from '@/lib/backend/labels';
+import type {
+  Entry,
+  FieldSpec,
+  RubricForm,
+  RubricFormSection,
+  RubricItem,
+  TeachingOffering,
+} from '@/types/backend';
 
 /** Columns of submission_entry that a field_schema may name (checked on the column) */
 const ENTRY_COLUMNS = new Set(['title', 'course_code', 'section_no', 'student_count', 'credits']);
@@ -45,6 +53,8 @@ export function EntryFields({
   entry,
   categoryId,
   publications = [],
+  offerings = [],
+  offeringYear,
 }: {
   form: RubricForm;
   entry?: Entry;
@@ -52,9 +62,22 @@ export function EntryFields({
   categoryId?: number;
   /** The owner's own publications, to link a line to one */
   publications?: { publication_id: number; title: string; publication_year: number | null }[];
+  /** The owner's confirmed teaching offerings this line may claim (not claimed by another line) */
+  offerings?: TeachingOffering[];
+  /** Academic year of the sheet's round, for the hint */
+  offeringYear?: number;
 }) {
   const choices = useMemo(() => choicesOf(form, categoryId), [form, categoryId]);
   const [itemId, setItemId] = useState<number>(entry?.item_id ?? choices[0]?.item.id ?? 0);
+  const [offeringId, setOfferingId] = useState(entry?.teaching_offering_id ?? '');
+  // Picking an offering fills these in; they stay editable
+  const [fields, setFields] = useState({
+    title: entry?.title ?? '',
+    course_code: entry?.course_code ?? '',
+    section_no: entry?.section_no ?? '',
+    student_count: entry?.student_count === null || entry?.student_count === undefined ? '' : String(entry.student_count),
+    credits: entry?.credits === null || entry?.credits === undefined ? '' : String(entry.credits),
+  });
   const [details, setDetails] = useState<Record<string, string | boolean>>(() =>
     Object.fromEntries(
       Object.entries(entry?.details ?? {}).map(([key, value]) => [
@@ -77,6 +100,7 @@ export function EntryFields({
   const schema = Object.entries(item?.field_schema ?? {}).filter(([name]) => !ENTRY_COLUMNS.has(name));
   const schemaNames = new Set(Object.keys(item?.field_schema ?? {}));
   const needsStudents = item?.tier_min !== null || item?.tier_max !== null || schemaNames.has('student_count');
+  const teaches = !!item && (item.counts_teaching_credit || schemaNames.has('course_code'));
   const groups = [...new Set(choices.map((choice) => choice.group))];
 
   const detailsJson = JSON.stringify(
@@ -130,22 +154,89 @@ export function EntryFields({
         </p>
       ) : null}
 
+      {teaches ? (
+        <Field
+          label="เลือกจากการเปิดสอนของฉัน (ถ้ามี)"
+          hint={`เลือกแล้วรหัสวิชา ตอนเรียน และจำนวนนักศึกษาถูกกรอกให้ แก้เองต่อได้ แสดงเฉพาะที่ยืนยันแล้วและยังไม่ถูกใช้ ปีการศึกษา ${offeringYear ?? ''}`}
+        >
+          {entry?.teaching_offering_id ? <input type="hidden" name="teaching_offering_was" value="1" /> : null}
+          <select
+            name="teaching_offering_id"
+            value={offeringId}
+            onChange={(event) => {
+              const picked = offerings.find((offering) => offering.id === event.target.value);
+              setOfferingId(event.target.value);
+              if (picked) {
+                setFields({
+                  title: picked.title ?? fields.title,
+                  course_code: picked.course_code,
+                  section_no: picked.section_no ?? '',
+                  student_count: picked.student_count === null ? '' : String(picked.student_count),
+                  credits: picked.credits === null ? '' : String(picked.credits),
+                });
+              }
+            }}
+            className={inputClass}
+          >
+            <option value="">ไม่เลือก (กรอกเอง)</option>
+            {offerings.map((offering) => (
+              <option key={offering.id} value={offering.id}>
+                {offeringLabel(offering)}
+              </option>
+            ))}
+          </select>
+          <span className="mt-1 block text-xs text-ink-muted">
+            เพิ่มหรือยืนยันการเปิดสอนได้ที่{' '}
+            <Link href="/manage/teaching-offerings" className={linkClass}>
+              การเปิดสอนของฉัน
+            </Link>
+          </span>
+        </Field>
+      ) : null}
+
       <div className="grid gap-3 sm:grid-cols-4">
         <Field label="ชื่อเรื่อง / โครงการ / นักศึกษา" className="sm:col-span-2">
-          <input name="title" maxLength={500} defaultValue={entry?.title ?? ''} className={inputClass} />
+          <input
+            name="title"
+            maxLength={500}
+            value={fields.title}
+            onChange={(event) => setFields({ ...fields, title: event.target.value })}
+            className={inputClass}
+          />
         </Field>
         <Field label="รหัสวิชา">
-          <input name="course_code" maxLength={15} placeholder="CS222" defaultValue={entry?.course_code ?? ''} className={inputClass} />
+          <input
+            name="course_code"
+            maxLength={15}
+            placeholder="CS222"
+            value={fields.course_code}
+            onChange={(event) => setFields({ ...fields, course_code: event.target.value })}
+            className={inputClass}
+          />
         </Field>
         <Field label="ตอนเรียน (section)">
-          <input name="section_no" maxLength={10} defaultValue={entry?.section_no ?? ''} className={inputClass} />
+          <input
+            name="section_no"
+            maxLength={10}
+            value={fields.section_no}
+            onChange={(event) => setFields({ ...fields, section_no: event.target.value })}
+            className={inputClass}
+          />
         </Field>
         <Field label={`จำนวน (${item ? UNIT_LABEL[item.unit] : 'หน่วย'}) *`}>
           <input name="quantity" type="number" step="0.01" min={0.01} required defaultValue={entry?.quantity ?? 1} className={inputClass} />
         </Field>
         {needsStudents ? (
           <Field label="จำนวนนักศึกษา *">
-            <input name="student_count" type="number" min={0} required defaultValue={entry?.student_count ?? ''} className={inputClass} />
+            <input
+              name="student_count"
+              type="number"
+              min={0}
+              required
+              value={fields.student_count}
+              onChange={(event) => setFields({ ...fields, student_count: event.target.value })}
+              className={inputClass}
+            />
           </Field>
         ) : null}
         {item?.uses_participation ? (
@@ -157,7 +248,15 @@ export function EntryFields({
         )}
         {item?.counts_teaching_credit || schemaNames.has('credits') ? (
           <Field label="หน่วยกิตสอน">
-            <input name="credits" type="number" step="0.01" min={0} defaultValue={entry?.credits ?? ''} className={inputClass} />
+            <input
+              name="credits"
+              type="number"
+              step="0.01"
+              min={0}
+              value={fields.credits}
+              onChange={(event) => setFields({ ...fields, credits: event.target.value })}
+              className={inputClass}
+            />
           </Field>
         ) : null}
         {schema.map(([name, spec]) => (
