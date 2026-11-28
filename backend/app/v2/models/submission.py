@@ -85,6 +85,11 @@ class SubmissionEntry(SQLModel, table=True):
     publication_id: int | None = Field(
         default=None, sa_column_args=[fk("publication.publication_id", cascade=False)]
     )
+    # 016_teaching_offering.sql: the taught course this line claims, if any; one offering
+    # is claimed by at most one line
+    teaching_offering_id: uuid.UUID | None = Field(
+        default=None, sa_column_args=[fk("teaching_offering.id", cascade=False)]
+    )
     course_code: str | None = Field(default=None, max_length=15)
     section_no: str | None = Field(default=None, max_length=10)
     student_count: int | None = None

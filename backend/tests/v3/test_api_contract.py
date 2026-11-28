@@ -50,6 +50,13 @@ EXPECTED_ENDPOINTS = {
     ("GET", "/api/v3/publications/{publication_id}"),
     ("PATCH", "/api/v3/publications/{publication_id}"),
     ("DELETE", "/api/v3/publications/{publication_id}"),
+    # teaching offering (V4 #354)
+    ("GET", "/api/v3/lecturers/{lecturer_id}/teaching-offerings"),
+    ("POST", "/api/v3/lecturers/{lecturer_id}/teaching-offerings"),
+    ("GET", "/api/v3/teaching-offerings/{offering_id}"),
+    ("PATCH", "/api/v3/teaching-offerings/{offering_id}"),
+    ("DELETE", "/api/v3/teaching-offerings/{offering_id}"),
+    ("POST", "/api/v3/teaching-offerings/{offering_id}/confirm"),
     ("GET", "/api/v3/publications/{publication_id}/evidence"),
     ("POST", "/api/v3/publications/{publication_id}/evidence"),
     ("PATCH", "/api/v3/publications/{publication_id}/evidence/{evidence_id}"),

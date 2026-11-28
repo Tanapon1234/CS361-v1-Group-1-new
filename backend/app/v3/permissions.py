@@ -47,6 +47,9 @@ SIGNED_IN = Rule(anyone=True)
 REVIEWERS = Rule(roles=frozenset({Role.REVIEWER}), strict=True)
 EXECUTIVE = Rule(roles=frozenset({Role.EXECUTIVE}))
 ADMIN = Rule(roles=frozenset({Role.ADMIN}))
+# Creating a teaching offering: the lecturer, an admin, or staff (of the lecturer's department,
+# checked in TeachingOfferingService)
+SELF_OR_STAFF = Rule(roles=frozenset({Role.STAFF}), self_param="lecturer_id")
 # STAFF has no master-data create/edit rights (view-only, department-scoped in services);
 # that leaves only admin, or the lecturer acting on their own record
 SELF_OR_ADMIN = Rule(self_param="lecturer_id")
@@ -103,6 +106,15 @@ ROUTE_RULES: dict[tuple[str, str], Rule] = {
     ("GET", "/publications/{publication_id}"): SIGNED_IN,
     ("PATCH", "/publications/{publication_id}"): SIGNED_IN,
     ("DELETE", "/publications/{publication_id}"): SIGNED_IN,
+    # teaching offerings (V4 #354): TeachingOfferingService decides who reads whose (owner,
+    # executive, admin, department signers and staff of the department, an assigned reviewer)
+    # and that staff act only for their own department (pending the owner's confirmation)
+    ("GET", "/lecturers/{lecturer_id}/teaching-offerings"): SIGNED_IN,
+    ("POST", "/lecturers/{lecturer_id}/teaching-offerings"): SELF_OR_STAFF,
+    ("GET", "/teaching-offerings/{offering_id}"): SIGNED_IN,
+    ("PATCH", "/teaching-offerings/{offering_id}"): SIGNED_IN,
+    ("DELETE", "/teaching-offerings/{offering_id}"): SIGNED_IN,
+    ("POST", "/teaching-offerings/{offering_id}/confirm"): SIGNED_IN,
     # publication evidence (V4 FR4): author or staff edit (PublicationEvidenceService),
     # same visibility as the publication itself
     ("GET", "/publications/{publication_id}/evidence"): SIGNED_IN,

@@ -50,9 +50,11 @@ from app.v3.daos.sql.research_interest_dao import SqlResearchInterestDAO
 from app.v3.daos.sql.reviewer_assignment_dao import SqlReviewerAssignmentDAO
 from app.v3.daos.sql.rubric_dao import SqlRubricDAO
 from app.v3.daos.sql.submission_dao import SqlSubmissionDAO
+from app.v3.daos.sql.teaching_offering_dao import SqlTeachingOfferingDAO
 from app.v3.daos.sql.user_role_dao import SqlUserRoleDAO
 from app.v3.daos.sql.verification_dao import SqlVerificationDAO
 from app.v3.daos.submission_dao import SubmissionDAO
+from app.v3.daos.teaching_offering_dao import TeachingOfferingDAO
 from app.v3.daos.user_role_dao import UserRoleDAO
 from app.v3.daos.verification_dao import VerificationDAO
 from app.v3.permissions import rule_for
@@ -79,6 +81,7 @@ from app.v3.services.round_service import RoundService
 from app.v3.services.rubric_service import RubricService
 from app.v3.services.score_keeper import ScoreKeeper
 from app.v3.services.submission_service import SubmissionService
+from app.v3.services.teaching_offering_service import TeachingOfferingService
 from app.v3.services.user_role_service import UserRoleService
 from app.v3.services.verification_service import VerificationService
 from app.v3.storage.object_storage import ObjectStorage
@@ -125,6 +128,10 @@ def get_publication_profile_dao(session: SessionDep) -> PublicationProfileDAO:
 
 def get_publication_dao(session: SessionDep) -> PublicationDAO:
     return SqlPublicationDAO(session)
+
+
+def get_teaching_offering_dao(session: SessionDep) -> TeachingOfferingDAO:
+    return SqlTeachingOfferingDAO(session)
 
 
 def get_department_dao(session: SessionDep) -> DepartmentDAO:
@@ -178,6 +185,7 @@ ResearchInterestDAODep = Annotated[ResearchInterestDAO, Depends(get_research_int
 ExpertiseDAODep = Annotated[ExpertiseDAO, Depends(get_expertise_dao)]
 PublicationProfileDAODep = Annotated[PublicationProfileDAO, Depends(get_publication_profile_dao)]
 PublicationDAODep = Annotated[PublicationDAO, Depends(get_publication_dao)]
+TeachingOfferingDAODep = Annotated[TeachingOfferingDAO, Depends(get_teaching_offering_dao)]
 DepartmentDAODep = Annotated[DepartmentDAO, Depends(get_department_dao)]
 MemberPositionDAODep = Annotated[MemberPositionDAO, Depends(get_member_position_dao)]
 RubricDAODep = Annotated[RubricDAO, Depends(get_rubric_dao)]
@@ -389,12 +397,21 @@ def get_publication_service(
     return PublicationService(publication_dao, lecturer_dao)
 
 
+def get_teaching_offering_service(
+    offering_dao: TeachingOfferingDAODep, lecturer_dao: LecturerDAODep
+) -> TeachingOfferingService:
+    return TeachingOfferingService(offering_dao, lecturer_dao)
+
+
 def get_lecturer_work_service(
     work_dao: LecturerWorkDAODep, lecturer_dao: LecturerDAODep
 ) -> LecturerWorkService:
     return LecturerWorkService(work_dao, lecturer_dao)
 
 
+TeachingOfferingServiceDep = Annotated[
+    TeachingOfferingService, Depends(get_teaching_offering_service)
+]
 LecturerServiceDep = Annotated[LecturerService, Depends(get_lecturer_service)]
 LecturerWorkServiceDep = Annotated[LecturerWorkService, Depends(get_lecturer_work_service)]
 LecturerFileServiceDep = Annotated[LecturerFileService, Depends(get_lecturer_file_service)]
@@ -485,6 +502,8 @@ def get_entry_service(
     storage: ObjectStorageDep,
     score_keeper: ScoreKeeperDep,
     publication_dao: PublicationDAODep,
+    teaching_offering_dao: TeachingOfferingDAODep,
+    round_dao: EvaluationRoundDAODep,
 ) -> EntryService:
     return EntryService(
         submission_dao,
@@ -494,6 +513,8 @@ def get_entry_service(
         storage,
         score_keeper,
         publication_dao,
+        teaching_offering_dao,
+        round_dao,
     )
 
 

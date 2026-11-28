@@ -1,5 +1,5 @@
 """Models must mirror database/migrations/ 002 + 003 + 005 + 006 + 007 + 009 + 010 + 011 + 012
-+ 013 + 015 (no database needed).
++ 013 + 015 + 016 (no database needed).
 
 If you change the SQL, change the model too (and the other way round).
 """
@@ -29,6 +29,7 @@ MIGRATIONS = [
     MIGRATIONS_DIR / "012_reviewer_assignment_round.sql",
     MIGRATIONS_DIR / "013_user_role.sql",
     MIGRATIONS_DIR / "015_reviewer_workflow.sql",
+    MIGRATIONS_DIR / "016_teaching_offering.sql",
 ]
 
 
