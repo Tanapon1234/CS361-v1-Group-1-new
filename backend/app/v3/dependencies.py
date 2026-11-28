@@ -403,10 +403,22 @@ def get_teaching_offering_service(
     return TeachingOfferingService(offering_dao, lecturer_dao)
 
 
+def get_score_keeper(
+    rubric_dao: RubricDAODep,
+    round_dao: EvaluationRoundDAODep,
+    submission_dao: SubmissionDAODep,
+    assessment_dao: AssessmentDAODep,
+) -> ScoreKeeper:
+    return ScoreKeeper(rubric_dao, round_dao, submission_dao, assessment_dao)
+
+
+ScoreKeeperDep = Annotated[ScoreKeeper, Depends(get_score_keeper)]
+
+
 def get_lecturer_work_service(
-    work_dao: LecturerWorkDAODep, lecturer_dao: LecturerDAODep
+    work_dao: LecturerWorkDAODep, lecturer_dao: LecturerDAODep, score_keeper: ScoreKeeperDep
 ) -> LecturerWorkService:
-    return LecturerWorkService(work_dao, lecturer_dao)
+    return LecturerWorkService(work_dao, lecturer_dao, score_keeper)
 
 
 TeachingOfferingServiceDep = Annotated[
@@ -428,18 +440,6 @@ PublicationServiceDep = Annotated[PublicationService, Depends(get_publication_se
 
 
 # --- Workload (SemesterReport) services --------------------------------------------
-
-
-def get_score_keeper(
-    rubric_dao: RubricDAODep,
-    round_dao: EvaluationRoundDAODep,
-    submission_dao: SubmissionDAODep,
-    assessment_dao: AssessmentDAODep,
-) -> ScoreKeeper:
-    return ScoreKeeper(rubric_dao, round_dao, submission_dao, assessment_dao)
-
-
-ScoreKeeperDep = Annotated[ScoreKeeper, Depends(get_score_keeper)]
 
 
 def get_me_service(
