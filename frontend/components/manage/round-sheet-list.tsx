@@ -167,7 +167,7 @@ function SheetMeter({ submission, index }: { submission: Submission | undefined;
         className="grid max-w-56 grid-cols-4 gap-1"
       >
         {PATH.map((step, stepIndex) => (
-          <span key={step} className="h-1 overflow-hidden rounded-full bg-line-soft">
+          <span key={step} className="h-1 overflow-hidden rounded-full bg-line">
             {stepIndex < filled ? (
               <span
                 className={`meter-fill block h-full rounded-full ${

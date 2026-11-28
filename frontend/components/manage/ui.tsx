@@ -13,15 +13,19 @@ export const inputClass =
   'w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted/60 focus:border-brand focus:outline-none disabled:bg-surface-alt disabled:text-ink-muted';
 
 export const buttonClass =
-  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-brand px-4 py-2 sm:min-h-0 text-sm font-semibold text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-brand px-4 py-2 sm:min-h-0 text-sm font-semibold text-white transition-[background-color,transform] duration-150 hover:bg-brand-hover active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60';
 
 export const secondaryButtonClass =
-  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 sm:min-h-0 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 sm:min-h-0 text-sm font-semibold text-ink transition-[color,background-color,border-color,transform] duration-150 hover:border-brand hover:text-brand active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60';
 
 export const dangerButtonClass =
-  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-brand/30 bg-surface px-3 py-1.5 sm:min-h-0 text-sm font-semibold text-brand transition-colors hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-brand/30 bg-surface px-3 py-1.5 sm:min-h-0 text-sm font-semibold text-brand transition-[background-color,transform] duration-150 hover:bg-brand-soft active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60';
 
 export const linkClass = 'font-semibold text-brand hover:underline';
+
+/** A list row that tints on hover, the tint running a little past the text on both sides */
+export const rowHoverClass =
+  'relative isolate before:pointer-events-none before:absolute before:inset-y-1 before:-inset-x-3 before:-z-10 before:rounded-xl before:transition-colors before:duration-150 hover:before:bg-line-soft/70';
 /** A link that is the main tap target of a list row: 40px tall on phone widths */
 export const rowLinkClass = `${linkClass} inline-flex min-h-10 items-center sm:min-h-0`;
 
@@ -238,7 +242,9 @@ export function Table({ head, children }: { head: ReactNode[]; children: ReactNo
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-line-soft">{children}</tbody>
+        <tbody className="divide-y divide-line-soft [&>tr]:transition-colors [&>tr]:duration-150 [&>tr:hover]:bg-line-soft/50">
+          {children}
+        </tbody>
       </table>
     </div>
   );

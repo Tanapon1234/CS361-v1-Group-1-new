@@ -227,7 +227,14 @@ export function RoundCarousel({ slides }: { slides: RoundSlide[] }) {
   );
 }
 
-/** A row of the round list that lights up while the panel above shows its round */
+/** Clicks on these inside a row keep their own job instead of moving the panel */
+const OWN_CLICK = 'a, button, input, select, textarea, label, form';
+
+/**
+ * A row of the round list. Clicking anywhere on it that is not a link or button slides the panel
+ * to its round (the name stays a real button for keyboards). It tints on hover and stays tinted
+ * in the brand's soft red while the panel shows its round.
+ */
 export function FocusRow({
   roundId,
   className,
@@ -242,11 +249,20 @@ export function FocusRow({
   const focus = useContext(RoundFocus);
   const on = focus?.active === roundId;
   return (
-    <li data-focused={on || undefined} style={style} className={`relative isolate ${className ?? ''}`}>
+    <li
+      data-focused={on || undefined}
+      style={style}
+      onClick={(event) => {
+        if (!focus || (event.target as HTMLElement).closest(OWN_CLICK)) return;
+        if (window.getSelection()?.toString()) return; // selecting text, not choosing the row
+        focus.jumpTo(roundId);
+      }}
+      className={`group relative isolate ${focus ? 'cursor-pointer' : ''} ${className ?? ''}`}
+    >
       <span
         aria-hidden
-        className={`pointer-events-none absolute inset-y-1.5 -inset-x-3 -z-10 rounded-xl bg-brand-soft/70 transition-opacity duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${
-          on ? 'opacity-100' : 'opacity-0'
+        className={`pointer-events-none absolute inset-y-1.5 -inset-x-3 -z-10 rounded-xl transition-[background-color,opacity] duration-150 ease-out ${
+          on ? 'bg-brand-soft opacity-100' : 'bg-line-soft/70 opacity-0 group-hover:opacity-100'
         }`}
       />
       {children}
