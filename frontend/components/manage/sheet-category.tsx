@@ -1,19 +1,16 @@
 'use client';
 
-import { ChevronRight, Plus, X } from 'lucide-react';
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { ChevronRight, Plus } from 'lucide-react';
+import { useId, useState, type ReactNode } from 'react';
 
+import { FormDialog } from '@/components/manage/form-dialog';
 import { secondaryButtonClass } from '@/components/manage/ui';
-
-function reducedMotion() {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
 
 /**
  * One rubric category of a sheet: a header row (number, name, line count, score bar against the
- * cap) that opens the category's lines, and a "เพิ่มรายการ" button on the header itself, so adding
- * a line never needs the category opened first. The add form and the lines stay mounted while
- * closed (inert), so whatever was typed survives closing and reopening.
+ * cap) that opens the category's lines, and a "เพิ่มรายการ" button on the header itself that opens
+ * the add form in a modal (FormDialog). Once a line is added the modal closes and the row opens on
+ * the new line.
  */
 export function SheetCategory({
   code,
@@ -44,20 +41,13 @@ export function SheetCategory({
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const addRef = useRef<HTMLDivElement>(null);
   const bodyId = useId();
 
-  function startAdding() {
-    setOpen(true);
-    setAdding(true);
-    // after the panel opens: bring the form into view and put the cursor in its first field
-    requestAnimationFrame(() => {
-      const panel = addRef.current;
-      if (!panel) return;
-      panel.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'instant' : 'smooth' });
-      panel.querySelector<HTMLElement>('select, input, textarea')?.focus({ preventScroll: true });
-    });
+  // A line was added: show the row with the new line
+  const [seenCount, setSeenCount] = useState(count);
+  if (count !== seenCount) {
+    setSeenCount(count);
+    if (count > seenCount) setOpen(true);
   }
 
   return (
@@ -119,15 +109,21 @@ export function SheetCategory({
         </div>
 
         {addForm ? (
-          <button
-            type="button"
-            onClick={startAdding}
-            aria-label={`เพิ่มรายการในหมวด ${code} ${name}`}
-            className={`${secondaryButtonClass} col-start-2 row-start-1 md:col-start-3`}
+          <FormDialog
+            triggerAriaLabel={`เพิ่มรายการในหมวด ${code} ${name}`}
+            triggerClassName={`${secondaryButtonClass} col-start-2 row-start-1 md:col-start-3`}
+            triggerLabel={
+              <>
+                <Plus aria-hidden size={16} strokeWidth={2} />
+                <span className="hidden sm:inline">เพิ่มรายการ</span>
+              </>
+            }
+            mark={code}
+            title={`เพิ่มรายการในหมวด ${name}`}
+            subtitle={`${count === 0 ? 'ยังไม่มีรายการในหมวดนี้' : `มีแล้ว ${count} รายการ`} · คะแนน ${score} / ${cap}`}
           >
-            <Plus aria-hidden size={16} strokeWidth={2} />
-            <span className="hidden sm:inline">เพิ่มรายการ</span>
-          </button>
+            {addForm}
+          </FormDialog>
         ) : null}
       </div>
 
@@ -140,22 +136,6 @@ export function SheetCategory({
       >
         <div className="min-h-0 overflow-hidden">
           <div className="space-y-4 border-t border-line-soft p-3 sm:p-4">
-            {addForm ? (
-              <div ref={addRef} hidden={!adding} className="rounded-xl border border-brand/25 bg-brand-soft/40 p-4">
-                <div className="mb-3 flex items-center justify-between gap-3">
-                  <p className="text-sm font-semibold text-ink">เพิ่มรายการในหมวด {name}</p>
-                  <button
-                    type="button"
-                    onClick={() => setAdding(false)}
-                    aria-label="ปิดฟอร์มเพิ่มรายการ"
-                    className="grid size-8 place-items-center rounded-lg text-ink-muted transition-colors hover:bg-surface hover:text-ink"
-                  >
-                    <X aria-hidden size={16} strokeWidth={1.75} />
-                  </button>
-                </div>
-                {addForm}
-              </div>
-            ) : null}
             {children}
           </div>
         </div>

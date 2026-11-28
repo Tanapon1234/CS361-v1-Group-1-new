@@ -1,6 +1,5 @@
 import {
   Check,
-  ChevronRight,
   CircleAlert,
   CircleCheck,
   FileText,
@@ -33,6 +32,7 @@ import {
 } from '@/app/manage/actions/workload';
 import { ActionForm } from '@/components/manage/action-form';
 import { EntryFields } from '@/components/manage/entry-fields';
+import { FormDialog } from '@/components/manage/form-dialog';
 import { FileUpload } from '@/components/manage/file-upload';
 import { ScoreRing } from '@/components/manage/next-task';
 import { SheetTrack } from '@/components/manage/round-sheet-list';
@@ -304,6 +304,8 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
               const score = summary.categories.find((c) => c.category_id === category.id);
               const capped = score?.capped_score ?? 0;
               const frozen = totals?.categories.find((c) => c.category_id === category.id)?.capped_score;
+              // a category whose rubric has nothing turned on for this round gets no add button
+              const canAdd = editable && categorySections.some((s) => s.section.items.some((item) => item.is_active));
               const pendingInCategory = entriesInCategory.filter((entry) => !entry.confirmed_by_owner).length;
               return (
                 <SheetCategory
@@ -321,7 +323,7 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
                       : undefined
                   }
                   addForm={
-                    editable ? (
+                    canAdd ? (
                       <div className="space-y-3">
                         {!isOwner ? (
                           <p className="text-xs text-ink-muted">
@@ -356,7 +358,11 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
                   ) : null}
                   {entriesInCategory.length === 0 ? (
                     <EmptyNote>
-                      {editable ? 'ยังไม่มีรายการในหมวดนี้ กด เพิ่มรายการ ด้านบนเพื่อเริ่ม' : 'ยังไม่มีรายการในหมวดนี้'}
+                      {canAdd
+                        ? 'ยังไม่มีรายการในหมวดนี้ กด เพิ่มรายการ ด้านบนเพื่อเริ่ม'
+                        : editable
+                          ? 'เกณฑ์รอบนี้ไม่มีรายการให้เลือกในหมวดนี้'
+                          : 'ยังไม่มีรายการในหมวดนี้'}
                     </EmptyNote>
                   ) : (
                     <ul className="space-y-3">
@@ -516,19 +522,21 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
                                   />
                                 ) : null}
                                 {editable ? (
-                                  <details className="group/edit w-full">
-                                    <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-lg py-1 text-sm font-semibold text-ink-muted transition-colors hover:text-brand [&::-webkit-details-marker]:hidden">
-                                      <Pencil aria-hidden size={14} strokeWidth={1.75} />
-                                      แก้ไขหรือลบรายการ
-                                      <ChevronRight
-                                        aria-hidden
-                                        size={14}
-                                        strokeWidth={1.75}
-                                        className="transition-transform duration-200 group-open/edit:rotate-90"
-                                      />
-                                    </summary>
-                                    <div className="mt-3 space-y-3 rounded-xl border border-line bg-surface p-4">
-                                      <ActionForm action={updateEntry.bind(null, entry.id)} variant="secondary">
+                                  <>
+                                    <FormDialog
+                                      key={entry.updated_at}
+                                      triggerClassName="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-1 text-sm font-semibold text-ink-muted transition-colors hover:text-brand"
+                                      triggerLabel={
+                                        <>
+                                          <Pencil aria-hidden size={14} strokeWidth={1.75} />
+                                          แก้ไขรายการ
+                                        </>
+                                      }
+                                      mark={category.code}
+                                      title="แก้ไขรายการ"
+                                      subtitle={`${section?.code ?? ''} ${section?.name_th ?? ''} · ${item?.label_th ?? `item #${entry.item_id}`}`}
+                                    >
+                                      <ActionForm action={updateEntry.bind(null, entry.id)} submitLabel="บันทึกการแก้ไข">
                                         <EntryFields
                                           form={form}
                                           entry={entry}
@@ -537,22 +545,22 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
                                           offeringYear={round?.academic_year}
                                         />
                                       </ActionForm>
-                                      <div className="border-t border-line-soft pt-3">
-                                        <ActionForm
-                                          inline
-                                          variant="danger"
-                                          submitLabel={
-                                            <>
-                                              <Trash2 aria-hidden size={15} strokeWidth={1.75} />
-                                              ลบรายการ
-                                            </>
-                                          }
-                                          confirmText="ลบรายการนี้ รวมไฟล์แนบ?"
-                                          action={deleteEntry.bind(null, entry.id)}
-                                        />
-                                      </div>
+                                    </FormDialog>
+                                    <div className="ml-auto">
+                                      <ActionForm
+                                        inline
+                                        variant="danger"
+                                        submitLabel={
+                                          <>
+                                            <Trash2 aria-hidden size={15} strokeWidth={1.75} />
+                                            ลบรายการ
+                                          </>
+                                        }
+                                        confirmText="ลบรายการนี้ รวมไฟล์แนบ?"
+                                        action={deleteEntry.bind(null, entry.id)}
+                                      />
                                     </div>
-                                  </details>
+                                  </>
                                 ) : null}
                               </div>
                             ) : null}
