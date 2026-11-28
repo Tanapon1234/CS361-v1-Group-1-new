@@ -202,7 +202,7 @@ export async function NextTaskPanel({
   return (
     <section
       aria-labelledby={`next-task-title-${round.id}`}
-      className="rounded-2xl border border-line bg-surface p-5 shadow-[0_1px_2px_rgb(35_31_32/0.04)] sm:p-7"
+      className="flex flex-col rounded-2xl border border-line bg-surface p-5 shadow-[0_1px_2px_rgb(35_31_32/0.04)] sm:p-7"
     >
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <p className={`text-sm font-medium ${!lead || task.kind === 'waiting' ? 'text-ink-muted' : 'text-brand'}`}>
@@ -263,7 +263,9 @@ export async function NextTaskPanel({
         </>
       )}
 
-      <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-line-soft pt-5">
+      {/* Pushes the actions to the bottom when the card is stretched to a taller neighbour */}
+      <div aria-hidden className="h-6 flex-auto" />
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-line-soft pt-5">
         {task.kind === 'start' ? (
           mayCreate ? (
             <ActionForm inline large variant={lead ? 'primary' : 'secondary'} action={createSubmission} submitLabel="เริ่มกรอกภาระงาน">

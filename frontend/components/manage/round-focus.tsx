@@ -56,7 +56,8 @@ export interface RoundSlide {
  * The overview panel as a row of slides, one per round, with small dots under it (the one in
  * view stretches into a pill). Swipe on touch, drag with the mouse, scroll sideways on a
  * trackpad, or use the arrow keys once the strip has focus; native scroll snapping does the
- * sliding. The slide that comes into view replays its ring and path animations.
+ * sliding. The slide that comes into view replays its ring and path animations. The strip keeps
+ * the height of its tallest slide and shorter cards stretch to it, so nothing below jumps.
  */
 export function RoundCarousel({ slides }: { slides: RoundSlide[] }) {
   const focus = useContext(RoundFocus)!;
@@ -66,7 +67,6 @@ export function RoundCarousel({ slides }: { slides: RoundSlide[] }) {
   const drag = useRef<{ x: number; left: number; moved: boolean } | null>(null);
   const [ready, setReady] = useState(false);
   const [dragging, setDragging] = useState(false);
-  const [height, setHeight] = useState<number | undefined>(undefined);
 
   const index = Math.max(
     0,
@@ -91,18 +91,6 @@ export function RoundCarousel({ slides }: { slides: RoundSlide[] }) {
     // only on the first ready render; later moves are user driven
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
-
-  // The strip is as tall as the slide in view, so a short slide leaves no gap above the dots;
-  // the height eases between slides and follows the slide if its content reflows
-  useLayoutEffect(() => {
-    const slide = scrollerRef.current?.children[index] as HTMLElement | undefined;
-    if (!ready || !slide) return;
-    const measure = () => setHeight(slide.offsetHeight);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(slide);
-    return () => observer.disconnect();
-  }, [index, ready]);
 
   // The slide most in view becomes the focus; a new slide replays its animations
   useEffect(() => {
@@ -194,8 +182,7 @@ export function RoundCarousel({ slides }: { slides: RoundSlide[] }) {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        style={{ height }}
-        className={`relative flex items-start gap-4 overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-2xl transition-[height] duration-[220ms] ease-[cubic-bezier(0.23,1,0.32,1)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+        className={`relative flex gap-4 overflow-x-auto overscroll-x-contain rounded-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
           dragging ? 'cursor-grabbing select-none' : `snap-x snap-mandatory ${many ? 'md:cursor-grab' : ''}`
         }`}
       >
@@ -205,7 +192,7 @@ export function RoundCarousel({ slides }: { slides: RoundSlide[] }) {
             data-round-id={slide.roundId}
             aria-roledescription="slide"
             aria-label={`${at + 1} จาก ${slides.length}`}
-            className={`w-full shrink-0 snap-start snap-always ${ready || at === index ? '' : 'hidden'}`}
+            className={`w-full shrink-0 snap-start snap-always [&>section]:h-full ${ready || at === index ? '' : 'hidden'}`}
           >
             {slide.node}
           </div>
