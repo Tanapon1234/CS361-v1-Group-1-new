@@ -279,7 +279,20 @@ def test_full_workload_flow(api: TestClient, storage: FakeStorage) -> None:
     assert (pulled["role"], pulled["decision"]) == ("performer", "returned")
     ok(api.patch(f"{v2}/entries/{e1['id']}", json={"note": "ถอนมาแก้"}, headers=as_(owner)))
     ok(api.post(approvals, json={"decision": "approved"}, headers=as_(owner)), 201)
-    ok(api.post(approvals, json={"decision": "approved"}, headers=as_(staff)), 201)  # -> assessing
+    # the first step is signed only by the reviewer assigned to the owner in this round
+    reviewer = lecturer("reviewer")
+    ok(api.post(approvals, json={"decision": "approved"}, headers=as_(staff)), 403)
+    ok(api.post(approvals, json={"decision": "approved"}, headers=as_(reviewer)), 403)
+    ok(
+        api.post(
+            f"{v2}/reviewer-assignments",
+            json={"round_id": rnd["id"], "reviewer_id": reviewer, "reviewee_id": owner},
+            headers=as_(exec1) | {"X-Dev-Roles": "admin"},
+        ),
+        201,
+    )
+    # -> assessing
+    ok(api.post(approvals, json={"decision": "approved"}, headers=as_(reviewer)), 201)
 
     my_value = f"{v2}/entries/{e2['id']}/assessments/me"
     ok(api.put(my_value, json={"value_given": 1.8}, headers=as_(chair)), 403)  # not exec
@@ -293,26 +306,17 @@ def test_full_workload_flow(api: TestClient, storage: FakeStorage) -> None:
     totals = ok(api.get(f"{v2}/submissions/{sub['id']}/totals"))
     assert (totals["raw_total"], totals["capped_total"]) == (730.0, 730.0)
 
-    ok(api.post(approvals, json={"decision": "approved"}, headers=as_(chair)), 201)  # -> review
-    ok(api.post(approvals, json={"decision": "returned"}, headers=as_(committee)), 400)
-    ok(
-        api.post(
-            approvals, json={"decision": "returned", "comment": "แนบคำสั่ง"}, headers=as_(committee)
-        ),
-        201,
-    )
-    # returned: the owner may fix entries again (migration 004), then send again
-    ok(api.patch(f"{v2}/entries/{e1['id']}", json={"note": "แก้แล้ว"}, headers=as_(owner)))
-    ok(api.post(approvals, json={"decision": "approved"}, headers=as_(owner)), 201)
+    # the committee is not part of the flow any more; the department head ends it
+    ok(api.post(approvals, json={"decision": "approved"}, headers=as_(committee)), 403)
+    ok(api.post(approvals, json={"decision": "approved"}, headers=as_(chair)), 201)  # -> sent
+    ok(api.post(approvals, json={"decision": "approved"}, headers=as_(chair)), 409)  # final
     history = ok(api.get(approvals))
     assert [a["role"] for a in history["items"]] == [
         "performer",
         "performer",
         "performer",
-        "receiver",
+        "reviewer",
         "dept_chair",
-        "dept_committee",
-        "performer",
     ]
 
     report = ok(api.get(f"{v2}/rounds/{rnd['id']}/report"))
