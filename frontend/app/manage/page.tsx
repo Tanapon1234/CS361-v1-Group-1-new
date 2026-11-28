@@ -9,7 +9,7 @@ import {
   buttonClass,
   secondaryButtonClass,
 } from '@/components/manage/ui';
-import { CategoryLegend, YearStackedChart } from '@/components/manage/work-charts';
+import { RoundChart, RoundChartLegend } from '@/components/manage/round-chart';
 import { RoundSheetList } from '@/components/manage/round-sheet-list';
 import { canCreateSubmission } from '@/lib/auth/permissions';
 import { getLecturerWork, getMe, listRoundsWithState, listSubmissions, settle } from '@/lib/backend/api';
@@ -19,7 +19,7 @@ import {
   SIGNER_ROLE_LABEL,
   formatDate,
 } from '@/lib/backend/labels';
-import { summarizeWork } from '@/lib/work-summary';
+import { categoriesOf, filterRounds } from '@/lib/round-summary';
 
 export const metadata: Metadata = { title: 'ภาพรวมของฉัน' };
 
@@ -43,7 +43,8 @@ export default async function ManageHomePage() {
     listRoundsWithState(),
     settle(getLecturerWork(lecturerId, {})),
   ]);
-  const summary = work.data ? summarizeWork(work.data) : null;
+  // The latest six rounds, the same chart as the summary page (capped scores per round)
+  const workRounds = work.data ? filterRounds(work.data.rounds, { status: 'all' }).slice(-6) : [];
   const mayCreate = canCreateSubmission(me);
   // Nothing to say for an ordinary lecturer: no position and only their own signing role
   const showPositions = me.positions.length > 0;
@@ -82,19 +83,19 @@ export default async function ManageHomePage() {
         </Section>
       ) : null}
 
-      {summary && summary.years.length > 0 ? (
+      {workRounds.some((r) => r.submission !== null) ? (
         <Section
-          title="สรุปผลงานของฉัน"
-          description="คะแนนรายปีการศึกษา แบ่งตามหมวด นับเฉพาะใบที่ส่งแล้ว"
+          title="สรุปภาระงานของฉัน"
+          description="คะแนนหลังตัดเพดานแต่ละรอบ เทียบเกณฑ์ขั้นต่ำของรอบ"
           actions={
             <Link href="/manage/summary" className={secondaryButtonClass}>
-              ดูสรุปเชิงลึก
+              ดูสรุปทั้งหมด
             </Link>
           }
         >
           <div className="space-y-4">
-            <YearStackedChart summary={summary} />
-            <CategoryLegend summary={summary} years={summary.years.slice(-8)} />
+            <RoundChart rounds={workRounds} hrefOf={(id) => `/manage/summary?round=${id}#round`} />
+            <RoundChartLegend categories={categoriesOf(workRounds)} />
           </div>
         </Section>
       ) : null}

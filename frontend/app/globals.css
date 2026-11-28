@@ -97,6 +97,26 @@ html:has(.manage-drawer[open]) {
   overflow: hidden;
 }
 
+/* หน้าสรุปภาระงาน: แท่งโตจากฐาน และแถบมาตรวัดเติมจากซ้าย ครั้งเดียวตอนโหลด */
+@keyframes round-bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+.round-bar {
+  transform-origin: bottom;
+  animation: round-bar-grow 420ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+@keyframes summary-meter-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+.summary-meter {
+  transform-origin: left;
+  animation: summary-meter-fill 420ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+
 /* ผู้ใช้ที่ตั้งค่า reduce motion จะไม่เจอ animation ใด ๆ */
 @media (prefers-reduced-motion: reduce) {
   *,
