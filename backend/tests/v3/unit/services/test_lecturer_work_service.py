@@ -9,13 +9,15 @@ from app.core.exceptions import ForbiddenError, NotFoundError
 from app.v2.models.enums import AcademicRank, PositionCode, SubmissionStatus, VerificationStatus
 from app.v2.models.lecturer import Lecturer
 from app.v2.models.publication import Publication
-from app.v2.models.rubric import RubricCategory, RubricItem, RubricSection
+from app.v2.models.rubric import RubricCategory, RubricItem, RubricSection, RubricVersion
 from app.v2.models.submission import EvaluationRound, Submission, SubmissionEntry
 from app.v3.daos.lecturer_dao import LecturerDAO
 from app.v3.daos.lecturer_work_dao import LecturerWorkDAO, WorkEntryRow
 from app.v3.dtos.lecturer_work_dto import LecturerWorkQuery
 from app.v3.security import Actor, HeldPosition, Role
 from app.v3.services.lecturer_work_service import LecturerWorkService
+from app.v3.services.score_keeper import Rubric, ScoreKeeper
+from app.v3.services.scoring import Totals
 
 LECTURER_ID = uuid4()
 VIEWER = Actor(uuid4(), frozenset({Role.LECTURER, Role.EXECUTIVE}))
@@ -30,6 +32,7 @@ def work_dao() -> MagicMock:
     dao.list_publication_years.return_value = []
     dao.get_category_name.return_value = None
     dao.count_evidence_by_entry.return_value = {}
+    dao.list_rounds.return_value = []
     return dao
 
 
@@ -42,9 +45,65 @@ def lecturer_dao() -> MagicMock:
     return dao
 
 
+TEACHING = RubricCategory(
+    id=1, version_id=1, code="1", name_th="งานสอน", cap=Decimal(900), sort_order=10
+)
+ACADEMIC = RubricCategory(
+    id=2, version_id=1, code="2", name_th="งานวิชาการ", cap=Decimal(900), sort_order=20
+)
+RUBRIC = Rubric(
+    version=RubricVersion(
+        id=1,
+        code="2567-r1",
+        base_points=Decimal(200),
+        overall_cap=Decimal(2000),
+        min_required=Decimal(650),
+        min_teaching_credits=Decimal(6),
+    ),
+    categories=[TEACHING, ACADEMIC],
+    sections=[],
+    items={},
+)
+
+
 @pytest.fixture
-def service(work_dao: MagicMock, lecturer_dao: MagicMock) -> LecturerWorkService:
-    return LecturerWorkService(work_dao, lecturer_dao)
+def score_keeper() -> MagicMock:
+    keeper = create_autospec(ScoreKeeper, instance=True)
+    keeper.rubric_of_round.return_value = RUBRIC
+    return keeper
+
+
+@pytest.fixture
+def service(
+    work_dao: MagicMock, lecturer_dao: MagicMock, score_keeper: MagicMock
+) -> LecturerWorkService:
+    return LecturerWorkService(work_dao, lecturer_dao, score_keeper)
+
+
+def evaluation_round(
+    round_id: int, year: int, *, is_open: bool = False, start: date | None = None
+) -> EvaluationRound:
+    return EvaluationRound(
+        id=round_id,
+        rubric_version_id=1,
+        name_th=f"รอบ {year}",
+        period_start=start or date(year - 543, 8, 1),
+        period_end=date(year - 542, 7, 31),
+        salary_effective_on=date(year - 542, 10, 1),
+        academic_year=year,
+        is_open=is_open,
+    )
+
+
+def sheet(round_id: int, status: SubmissionStatus = SubmissionStatus.DRAFT) -> Submission:
+    return Submission(
+        id=uuid4(),
+        round_id=round_id,
+        lecturer_id=LECTURER_ID,
+        status=status,
+        rank_snapshot=AcademicRank.LECTURER,
+        department_snapshot=1,
+    )
 
 
 def row(category_code: str, title: str, year: int = 2567) -> WorkEntryRow:
@@ -230,3 +289,140 @@ def test_who_may_see_a_lecturers_work(
     else:
         with pytest.raises(ForbiddenError):
             service.get_work(LECTURER_ID, actor, LecturerWorkQuery())
+
+
+def test_entries_carry_the_publication_they_claim(
+    service: LecturerWorkService, work_dao: MagicMock
+) -> None:
+    linked = row("2", "paper line")
+    linked.entry.publication_id = 42
+    work_dao.list_entries.return_value = [linked, row("2", "talk")]
+
+    result = service.get_work(LECTURER_ID, VIEWER, LecturerWorkQuery())
+
+    assert {e.title: e.publication_id for e in result.years[0].categories[0].entries} == {
+        "paper line": 42,
+        "talk": None,
+    }
+
+
+def test_a_round_with_a_sheet_is_scored_like_the_sheet_summary(
+    service: LecturerWorkService, work_dao: MagicMock, score_keeper: MagicMock
+) -> None:
+    submitted = sheet(3, SubmissionStatus.DEPT_APPROVED)
+    work_dao.list_rounds.return_value = [(evaluation_round(3, 2568), submitted)]
+    score_keeper.totals.return_value = Totals(
+        raw_total=Decimal(1100),
+        capped_total=Decimal(950),
+        teaching_credits=Decimal(4),
+        categories={1: (Decimal(1050), Decimal(900)), 2: (Decimal(50), Decimal(50))},
+    )
+
+    (only,) = service.get_work(LECTURER_ID, VIEWER, LecturerWorkQuery()).rounds
+
+    score_keeper.totals.assert_called_once_with(submitted, RUBRIC)
+    assert (only.round_id, only.min_required, only.min_teaching_credits) == (
+        3,
+        Decimal(650),
+        Decimal(6),
+    )
+    assert only.submission is not None
+    assert only.submission.status is SubmissionStatus.DEPT_APPROVED
+    assert (only.submission.capped_total, only.submission.teaching_credits) == (
+        Decimal(950),
+        Decimal(4),
+    )
+    assert [(c.code, c.raw_score, c.capped_score) for c in only.submission.categories] == [
+        ("1", Decimal(1050), Decimal(900)),
+        ("2", Decimal(50), Decimal(50)),
+    ]
+
+
+def test_rounds_without_a_sheet_show_from_the_first_sheet_on_and_while_open(
+    service: LecturerWorkService, work_dao: MagicMock, score_keeper: MagicMock
+) -> None:
+    score_keeper.totals.return_value = Totals(
+        raw_total=Decimal(0), capped_total=Decimal(0), teaching_credits=Decimal(0)
+    )
+    work_dao.list_rounds.return_value = [
+        (evaluation_round(5, 2570, is_open=True), None),  # open, no sheet yet: shows
+        (evaluation_round(4, 2569), None),  # closed after the first sheet: a missed round
+        (evaluation_round(3, 2568), sheet(3)),
+        (evaluation_round(2, 2567), None),  # closed before the first sheet: left out
+    ]
+
+    rounds = service.get_work(LECTURER_ID, VIEWER, LecturerWorkQuery()).rounds
+
+    assert [(r.round_id, r.submission is None) for r in rounds] == [
+        (5, True),
+        (4, True),
+        (3, False),
+    ]
+
+
+def test_a_lecturer_with_no_sheet_sees_only_open_rounds(
+    service: LecturerWorkService, work_dao: MagicMock
+) -> None:
+    work_dao.list_rounds.return_value = [
+        (evaluation_round(5, 2570, is_open=True), None),
+        (evaluation_round(4, 2569), None),
+    ]
+
+    rounds = service.get_work(LECTURER_ID, VIEWER, LecturerWorkQuery()).rounds
+
+    assert [r.round_id for r in rounds] == [5]
+
+
+def test_rounds_follow_the_year_range_but_not_the_category(
+    service: LecturerWorkService, work_dao: MagicMock, score_keeper: MagicMock
+) -> None:
+    score_keeper.totals.return_value = Totals(
+        raw_total=Decimal(0), capped_total=Decimal(0), teaching_credits=Decimal(0)
+    )
+    work_dao.list_rounds.return_value = [
+        (evaluation_round(4, 2569), sheet(4)),
+        (evaluation_round(3, 2568), None),  # a gap: the first sheet is outside the range
+        (evaluation_round(2, 2567), sheet(2)),
+    ]
+
+    rounds = service.get_work(
+        LECTURER_ID,
+        VIEWER,
+        LecturerWorkQuery(academic_year_from=2568, academic_year_to=2568, category="1"),
+    ).rounds
+
+    assert [(r.round_id, r.submission) for r in rounds] == [(3, None)]
+    work_dao.list_rounds.assert_called_once_with(LECTURER_ID)
+
+
+def test_cuts_say_which_cap_took_the_points(
+    service: LecturerWorkService, work_dao: MagicMock, score_keeper: MagicMock
+) -> None:
+    lectures = RubricSection(id=11, category_id=1, code="1.1", name_th="วิชาบรรยาย", sort_order=1)
+    projects = RubricSection(
+        id=14, category_id=1, code="1.4", name_th="ซีเนียร์โปรเจก", sort_order=2, cap=Decimal(200)
+    )
+    score_keeper.rubric_of_round.return_value = Rubric(
+        version=RUBRIC.version,
+        categories=[TEACHING],
+        sections=[lectures, projects],
+        items={},
+    )
+    # 1.1: 800 counted in full; 1.4: 1020 cut to 200; category: 1000 cut to its cap of 900
+    score_keeper.totals.return_value = Totals(
+        raw_total=Decimal(1820),
+        capped_total=Decimal(900),
+        teaching_credits=Decimal(6),
+        categories={1: (Decimal(1820), Decimal(900))},
+        sections={11: (Decimal(800), Decimal(800)), 14: (Decimal(1020), Decimal(200))},
+    )
+    work_dao.list_rounds.return_value = [(evaluation_round(3, 2568), sheet(3))]
+
+    (only,) = service.get_work(LECTURER_ID, VIEWER, LecturerWorkQuery()).rounds
+
+    assert only.submission is not None
+    cuts = only.submission.categories[0].cuts
+    assert [(c.level, c.code, c.cap, c.before_cap, c.counted) for c in cuts] == [
+        ("section", "1.4", Decimal(200), Decimal(1020), Decimal(200)),
+        ("category", "1", Decimal(900), Decimal(1000), Decimal(900)),
+    ]

@@ -188,6 +188,62 @@ html:has(.manage-drawer[open]) {
   overflow: hidden;
 }
 
+/* หน้าสรุปภาระงาน: แท่งโตจากฐาน และแถบมาตรวัดเติมจากซ้าย ครั้งเดียวตอนโหลด */
+@keyframes round-bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+.round-bar {
+  transform-origin: bottom;
+  animation: round-bar-grow 420ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+@keyframes summary-meter-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+.summary-meter {
+  transform-origin: left;
+  animation: summary-meter-fill 420ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+
+/* วงแหวนคะแนน: ส่วนที่ได้แล้ววาดจากด้านบนตามเข็มครั้งเดียวตอนโหลด */
+@keyframes score-ring-draw {
+  from {
+    stroke-dasharray: 0 var(--ring);
+  }
+}
+.score-ring-arc {
+  animation: score-ring-draw 800ms cubic-bezier(0.65, 0, 0.35, 1) 100ms backwards;
+}
+
+/* ช่องหน่วยกิตสอนเติมทีละช่อง */
+@keyframes credit-slot-in {
+  from {
+    opacity: 0;
+    transform: scaleY(0.4);
+  }
+}
+.credit-slot {
+  animation: credit-slot-in 260ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+
+/* หมวดในรายการของหน้าสรุป: กางและพับแบบนุ่ม (เบราว์เซอร์ที่ไม่รองรับก็เปิดทันทีตามปกติ) */
+.entry-group {
+  interpolate-size: allow-keywords;
+}
+.entry-group::details-content {
+  block-size: 0;
+  overflow: hidden;
+  transition:
+    block-size 220ms cubic-bezier(0.23, 1, 0.32, 1),
+    content-visibility 220ms allow-discrete;
+}
+.entry-group[open]::details-content {
+  block-size: auto;
+}
+
 /* หน้าต่างเพิ่มรายการ: เข้า 200ms ลอยขึ้นจาก 6px ออกเร็วกว่า 150ms */
 .entry-dialog {
   opacity: 0;

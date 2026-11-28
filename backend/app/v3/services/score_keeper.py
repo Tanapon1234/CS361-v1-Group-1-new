@@ -9,7 +9,12 @@ from uuid import UUID
 
 from app.core.exceptions import NotFoundError
 from app.v2.models.rubric import RubricCategory, RubricItem, RubricSection, RubricVersion
-from app.v2.models.submission import Submission, SubmissionCategoryTotal, SubmissionEntry
+from app.v2.models.submission import (
+    EvaluationRound,
+    Submission,
+    SubmissionCategoryTotal,
+    SubmissionEntry,
+)
 from app.v3.daos.assessment_dao import AssessmentDAO
 from app.v3.daos.evaluation_round_dao import EvaluationRoundDAO
 from app.v3.daos.rubric_dao import RubricDAO
@@ -51,6 +56,9 @@ class ScoreKeeper:
         evaluation_round = self.round_dao.get_by_id(submission.round_id)
         if evaluation_round is None:
             raise NotFoundError("Evaluation round not found")
+        return self.rubric_of_round(evaluation_round)
+
+    def rubric_of_round(self, evaluation_round: EvaluationRound) -> Rubric:
         version = self.rubric_dao.get_version(evaluation_round.rubric_version_id)
         if version is None:
             raise NotFoundError("Rubric version not found")

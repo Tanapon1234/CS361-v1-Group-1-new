@@ -496,6 +496,8 @@ export interface WorkEntry {
   score: number;
   /** Supporting files attached to this entry */
   evidence_count: number;
+  /** The publication this entry claims, if any */
+  publication_id: number | null;
 }
 
 export interface WorkCategoryGroup {
@@ -526,6 +528,58 @@ export interface WorkYearGroup {
   total_score: number;
 }
 
+/** Where points were cut: a rubric section over its own cap, or the category over its cap */
+export interface WorkRoundCut {
+  level: 'section' | 'category';
+  code: string;
+  name_th: string;
+  cap: number;
+  /** What it added up to before this cap */
+  before_cap: number;
+  /** What it counts for after this cap */
+  counted: number;
+}
+
+export interface WorkRoundCategory {
+  code: string;
+  name_th: string;
+  cap: number;
+  /** Sum of the entries before any cap */
+  raw_score: number;
+  capped_score: number;
+  /** Each cap that cut points in this category, section caps first */
+  cuts: WorkRoundCut[];
+}
+
+/** The lecturer's sheet in a round, scored like /submissions/{id}/summary */
+export interface WorkRoundSubmission {
+  submission_id: string;
+  status: SubmissionStatus;
+  /** Every category of the round's rubric */
+  categories: WorkRoundCategory[];
+  raw_total: number;
+  /** After the category caps and the overall cap */
+  capped_total: number;
+  teaching_credits: number;
+}
+
+/** One evaluation round and the lecturer's sheet in it; not narrowed by the category filter */
+export interface WorkRound {
+  round_id: number;
+  name_th: string;
+  academic_year: number;
+  semester: number | null;
+  period_start: string;
+  period_end: string;
+  submit_due_at: string | null;
+  is_open: boolean;
+  min_required: number;
+  min_teaching_credits: number;
+  overall_cap: number;
+  /** null: no sheet in this round */
+  submission: WorkRoundSubmission | null;
+}
+
 export interface LecturerWork {
   lecturer_id: string;
   lecturer_name_th: string;
@@ -540,6 +594,8 @@ export interface LecturerWork {
   total: number;
   /** Every B.E. year with any work, newest first */
   available_years: number[];
+  /** Newest first: rounds with a sheet, open rounds, and closed rounds since the first sheet */
+  rounds: WorkRound[];
 }
 
 // --- review queues (GET /verifications/*) and audit log -------------------------------

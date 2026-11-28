@@ -84,5 +84,22 @@ def test_demo_data_answers_the_peer_test_cases(api: TestClient) -> None:
     )
     assert 2567 in {y["academic_year"] for y in multi_year["years"]}
 
+    # Rounds: scored exactly like the sheet's own summary, and not narrowed by category
+    (tc1_round,) = tc1["rounds"]
+    assert tc1_round["academic_year"] == 2567
+    sheet = tc1_round["submission"]
+    summary = ok(api.get(f"/api/v3/submissions/{sheet['submission_id']}/summary"))
+    assert sheet["capped_total"] == summary["capped_total"]
+    assert sheet["teaching_credits"] == summary["teaching_credits"]
+    assert [(c["code"], c["capped_score"]) for c in sheet["categories"]] == [
+        (c["code"], c["capped_score"]) for c in summary["categories"]
+    ]
+    assert tc1_round["min_required"] == summary["min_required"]
+    assert tc2["rounds"] == tc1["rounds"]
+
+    # A year with no sheet between two that have one is a gap, not left out
+    (gap_round,) = gap["rounds"]
+    assert (gap_round["academic_year"], gap_round["submission"]) == (2567, None)
+
     nothing = work(api, "wpakorn@tu.ac.th")
     assert (nothing["total"], nothing["available_years"]) == (0, [])
