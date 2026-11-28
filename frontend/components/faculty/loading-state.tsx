@@ -8,7 +8,7 @@ function FacultyCardSkeleton() {
       aria-hidden="true"
     >
       <div className="aspect-4/5 w-full bg-line/40" />
-      <div className="flex flex-1 flex-col gap-2 p-4">
+      <div className="flex flex-1 flex-col gap-2 p-3 sm:p-4">
         <div className="h-5 w-4/5 rounded bg-line/40" />
         <div className="h-3 w-3/5 rounded bg-line/30" />
         <div className="h-4 w-2/5 rounded bg-line/30" />
@@ -34,7 +34,7 @@ export function LoadingState() {
       role="status"
       aria-live="polite"
       aria-busy="true"
-      className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 xl:gap-6"
+      className="grid grid-cols-2 gap-3 sm:gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 xl:gap-6"
     >
       <span className="sr-only">กำลังโหลดข้อมูลคณาจารย์</span>
       {SKELETON_SLOTS.map((slot) => (

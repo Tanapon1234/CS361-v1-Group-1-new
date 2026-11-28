@@ -54,7 +54,7 @@ export default async function FacultiesPage({ searchParams }: FacultiesPageProps
             <EmptyState />
           ) : (
             <>
-              <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 xl:gap-6">
+              <ul className="grid grid-cols-2 gap-3 sm:gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 xl:gap-6">
                 {items.map((faculty) => (
                   /* Always key on the API's stable id — never use the array index */
                   <li key={faculty.id} className="h-full">

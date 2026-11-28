@@ -488,8 +488,8 @@ export function BackToFacultyDirectory({ tone = 'brand' }: { tone?: 'brand' | 'i
       href="/faculties"
       className={
         tone === 'inverse'
-          ? 'inline-flex items-center gap-2 text-sm font-semibold text-white/85 hover:text-white'
-          : 'inline-flex items-center gap-2 text-sm font-semibold text-brand hover:text-brand-hover'
+          ? 'inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-white/85 hover:text-white'
+          : 'inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-brand hover:text-brand-hover'
       }
     >
       <svg
