@@ -28,6 +28,7 @@ from app.v3.dtos.teaching_offering_dto import (
     TeachingOfferingListQuery,
     TeachingOfferingResponse,
     TeachingOfferingUpdateRequest,
+    schedule_json,
 )
 from app.v3.security import Actor, Role
 from app.v3.services.access import signer_departments
@@ -83,7 +84,8 @@ class TeachingOfferingService:
                     lecturer_id=lecturer_id,
                     entered_by=actor.lecturer_id,
                     confirmed_by_owner=actor.is_lecturer(lecturer_id),
-                    **data.model_dump(),
+                    schedule=schedule_json(data.schedule),
+                    **data.model_dump(exclude={"schedule"}),
                 )
             )
         except IntegrityError as exc:
@@ -108,9 +110,15 @@ class TeachingOfferingService:
         owner = self._require_lecturer(offering.lecturer_id)
         self._require_manage(actor, offering.lecturer_id, owner)
         values = data.model_dump(exclude_unset=True)
+        if data.schedule is not None:
+            values["schedule"] = schedule_json(data.schedule)
+        # The weekly schedule plays no part in the score, so it may change on any sheet. The
+        # edit form sends every field, so compare with what is stored, not with what was sent.
+        changed = {key for key, value in values.items() if getattr(offering, key) != value}
+        schedule_only = changed <= {"schedule"}
         try:
             claim = self.offering_dao.get_claiming_entry(offering.id)
-            if claim is not None:
+            if claim is not None and not schedule_only:
                 if claim[1].status not in EDITABLE_STATUSES:
                     raise ConflictError(
                         f"This offering is on a sheet that is {claim[1].status}; it can no "

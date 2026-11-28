@@ -13,6 +13,7 @@ const MESSAGES: [string, string][] = [
   ['Only the lecturer who taught it can confirm', 'เฉพาะอาจารย์เจ้าของเท่านั้นที่ยืนยันได้'],
   ['Only the lecturer, staff of their department', 'เฉพาะเจ้าของ เจ้าหน้าที่สาขาเดียวกัน หรือแอดมินที่แก้ได้'],
   ['is not a teaching offering', 'ไม่พบรายวิชาที่เลือก'],
+  ['end must be after start', 'เวลาเลิกเรียนต้องหลังเวลาเริ่ม'],
 ];
 
 /** Swap a known English backend message for a Thai one; anything else stays as it is */

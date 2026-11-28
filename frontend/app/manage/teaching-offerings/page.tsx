@@ -1,3 +1,4 @@
+import { CalendarClock, MapPin, Plus } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
@@ -8,45 +9,44 @@ import {
   updateTeachingOffering,
 } from '@/app/manage/actions/teaching';
 import { ActionForm } from '@/components/manage/action-form';
+import { FormDialog } from '@/components/manage/form-dialog';
 import { OfferingFields } from '@/components/manage/offering-fields';
+import { Timetable } from '@/components/manage/timetable';
 import {
   EmptyNote,
   Field,
   Notice,
   PageHeader,
   Section,
+  Tabs,
+  buttonClass,
   inputClass,
   linkClass,
+  param,
   secondaryButtonClass,
+  withQuery,
 } from '@/components/manage/ui';
 import { hasRole, isAdmin, isLecturerOnly } from '@/lib/auth/permissions';
 import { getLecturer, listLecturers, listRounds, listTeachingOfferings, MAX_PAGE, settle } from '@/lib/backend/api';
 import { getCurrentUser } from '@/lib/backend/client';
 import { TERM_LABEL, formatNumber } from '@/lib/backend/labels';
+import { WEEKDAYS, colourOf, pickTerm, termGroups, timetableOf, weeklyHours, type TermGroup } from '@/lib/timetable';
 import type { TeachingOffering } from '@/types/backend';
 
 export const metadata: Metadata = { title: 'รายวิชาที่ฉันสอน' };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PATH = '/manage/teaching-offerings';
 
-function termLabel(term: number | null): string {
-  return term === null ? 'ไม่ระบุภาคเรียน' : (TERM_LABEL[term] ?? `ภาคเรียน ${term}`);
+/** "1/2572", "ฤดูร้อน/2572", "2572 ไม่ระบุภาค" */
+function termTab(group: Pick<TermGroup, 'year' | 'term'>): string {
+  if (group.term === null) return `${group.year} ไม่ระบุภาค`;
+  return `${group.term === 3 ? 'ฤดูร้อน' : group.term}/${group.year}`;
 }
 
-/** Newest year first; inside a year the terms in order, "no term" last */
-function groupOf(offerings: TeachingOffering[]) {
-  const groups = new Map<string, TeachingOffering[]>();
-  const ordered = [...offerings].sort(
-    (a, b) =>
-      b.academic_year - a.academic_year ||
-      (a.term ?? 9) - (b.term ?? 9) ||
-      a.course_code.localeCompare(b.course_code)
-  );
-  for (const offering of ordered) {
-    const key = `${offering.academic_year}|${offering.term ?? ''}`;
-    groups.set(key, [...(groups.get(key) ?? []), offering]);
-  }
-  return [...groups.entries()].map(([key, items]) => ({ key, year: items[0].academic_year, term: items[0].term, items }));
+function termTitle(group: Pick<TermGroup, 'year' | 'term'>): string {
+  const term = group.term === null ? 'ไม่ระบุภาคเรียน' : (TERM_LABEL[group.term] ?? `ภาคเรียน ${group.term}`);
+  return `${term} ปีการศึกษา ${group.year}`;
 }
 
 export default async function TeachingOfferingsPage({
@@ -59,7 +59,10 @@ export default async function TeachingOfferingsPage({
   if (!me) {
     return (
       <Notice tone="error">
-        ยังไม่ได้เลือกผู้ใช้งาน <Link href="/manage/switch-user" className={linkClass}>เลือกผู้ใช้</Link>
+        ยังไม่ได้เลือกผู้ใช้งาน{' '}
+        <Link href="/manage/switch-user" className={linkClass}>
+          เลือกผู้ใช้
+        </Link>
       </Notice>
     );
   }
@@ -80,121 +83,214 @@ export default async function TeachingOfferingsPage({
   // Backend rule: the owner, an admin, or staff of the lecturer's department may change them
   const canChange =
     isOwner || isAdmin(me) || (hasRole(me, 'staff') && owner?.department_id === me.lecturer.department_id);
-  const offerings = result.data?.items ?? [];
-  const groups = groupOf(offerings);
+  const groups = termGroups(result.data?.items ?? []);
+  const current = pickTerm(groups, param(params.term));
   const latestYear = Math.max(0, ...rounds.items.map((round) => round.academic_year)) || undefined;
+  const lecturerQuery = picked && !isOwner ? picked : undefined;
+
+  const week = current ? timetableOf(current.items) : null;
+  const untimed = current ? current.items.filter((offering) => offering.schedule.length === 0).length : 0;
 
   return (
     <div className="space-y-6">
       <PageHeader
         title={isOwner ? 'รายวิชาที่ฉันสอน' : `รายวิชาที่สอน: ${owner?.name_th ?? 'อาจารย์'}`}
-        description="วิชาที่สอนในแต่ละภาคเรียน กรอกครั้งเดียวแล้วเลือกใช้ในรายการของใบภาระงานได้ วิชาเดียวกันที่สอนต่างภาคเรียนเป็นคนละรายการ"
+        description="วิชาที่สอนในแต่ละภาคเรียน ใส่วันเวลาแล้วจะขึ้นในตารางสอน และเลือกใช้ในรายการของใบภาระงานได้"
+        actions={
+          canChange ? (
+            <FormDialog
+              triggerLabel={
+                <>
+                  <Plus aria-hidden size={16} strokeWidth={2} />
+                  เพิ่มรายวิชา
+                </>
+              }
+              triggerClassName={buttonClass}
+              title="เพิ่มรายวิชา"
+              subtitle={isOwner ? undefined : `กรอกแทน ${owner?.name_th ?? 'อาจารย์'} ต้องให้อาจารย์ยืนยันก่อนใช้ในใบภาระงาน`}
+            >
+              <ActionForm action={createTeachingOffering.bind(null, lecturerId)} submitLabel="เพิ่มรายวิชา" resetOnSuccess>
+                <OfferingFields defaultYear={current?.year ?? latestYear} defaultTerm={current?.term ?? undefined} />
+              </ActionForm>
+            </FormDialog>
+          ) : null
+        }
       />
 
       {lecturers ? (
-        <Section title="เลือกอาจารย์">
-          <form className="flex flex-wrap items-end gap-2">
-            <Field label="อาจารย์" className="min-w-52 flex-1">
-              <select name="lecturer" defaultValue={lecturerId} className={inputClass}>
-                {lecturers.items.map((lecturer) => (
-                  <option key={lecturer.lecturer_id} value={lecturer.lecturer_id}>
-                    {lecturer.name_th}
-                    {lecturer.lecturer_id === ownId ? ' (ฉัน)' : ''}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <button type="submit" className={secondaryButtonClass}>
-              ดู
-            </button>
-          </form>
-        </Section>
+        <form className="flex flex-wrap items-end gap-2">
+          <Field label="ดูของอาจารย์" className="min-w-52 flex-1 sm:max-w-sm">
+            <select name="lecturer" defaultValue={lecturerId} className={inputClass}>
+              {lecturers.items.map((lecturer) => (
+                <option key={lecturer.lecturer_id} value={lecturer.lecturer_id}>
+                  {lecturer.name_th}
+                  {lecturer.lecturer_id === ownId ? ' (ฉัน)' : ''}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <button type="submit" className={secondaryButtonClass}>
+            ดู
+          </button>
+        </form>
       ) : null}
 
       {result.error ? <Notice tone="error">{result.error}</Notice> : null}
+      {!canChange ? <Notice>ดูได้อย่างเดียว แก้ไขได้เฉพาะเจ้าของ เจ้าหน้าที่สาขาเดียวกัน หรือแอดมิน</Notice> : null}
 
-      {canChange ? (
-        <Section title="เพิ่มรายวิชา">
-          {!isOwner ? (
-            <p className="mb-3 text-xs text-ink-muted">
-              กรอกแทนอาจารย์ได้ รายการที่กรอกแทนต้องให้อาจารย์ยืนยันก่อน จึงนำไปใช้ในใบภาระงานได้
-            </p>
-          ) : null}
-          <ActionForm action={createTeachingOffering.bind(null, lecturerId)} submitLabel="เพิ่มรายวิชา" resetOnSuccess>
-            <OfferingFields defaultYear={latestYear} />
-          </ActionForm>
-        </Section>
-      ) : (
-        <Notice>ดูได้อย่างเดียว แก้ไขได้เฉพาะเจ้าของ เจ้าหน้าที่สาขาเดียวกัน หรือแอดมิน</Notice>
-      )}
-
-      {groups.length === 0 && !result.error ? (
-        <Section title="รายการ">
-          <EmptyNote>ยังไม่มีรายวิชา</EmptyNote>
+      {!current && !result.error ? (
+        <Section title="ตารางสอน">
+          <EmptyNote>ยังไม่มีรายวิชา กด &ldquo;เพิ่มรายวิชา&rdquo; เพื่อเริ่ม</EmptyNote>
         </Section>
       ) : null}
 
-      {groups.map((group) => (
-        <Section key={group.key} title={`ปีการศึกษา ${group.year} · ${termLabel(group.term)}`} description={`${group.items.length} รายการ`}>
-          <ul className="space-y-3">
-            {group.items.map((offering) => (
-              <li key={offering.id} className="rounded-lg border border-line p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="font-semibold text-ink">
-                      {offering.course_code}
-                      {offering.section_no ? ` (${offering.section_no})` : ''}
-                      {offering.title ? ` · ${offering.title}` : ''}
-                    </p>
-                    <p className="mt-1 text-sm text-ink-muted">
-                      {[
-                        offering.student_count !== null && `นศ. ${offering.student_count} คน`,
-                        offering.credits !== null && `หน่วยกิตสอน ${formatNumber(offering.credits)}`,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ') || 'ไม่มีรายละเอียดเพิ่ม'}
-                    </p>
-                  </div>
-                  {!offering.confirmed_by_owner ? (
-                    <span className="inline-flex items-center gap-1.5 text-xs text-amber-800">
-                      <span aria-hidden className="h-2 w-2 rounded-full bg-amber-500" />
-                      รอเจ้าของยืนยัน
-                    </span>
-                  ) : null}
-                </div>
+      {current && week ? (
+        <>
+          <div>
+            {groups.length > 1 ? (
+              <Tabs
+                current={withQuery(PATH, { lecturer: lecturerQuery, term: current.key })}
+                items={groups.map((group) => ({
+                  href: withQuery(PATH, { lecturer: lecturerQuery, term: group.key }),
+                  label: termTab(group),
+                }))}
+              />
+            ) : null}
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+              <h2 className="text-lg font-semibold text-ink">ตารางสอน {termTitle(current)}</h2>
+              <p className="text-sm text-ink-muted tabular-nums">
+                {current.items.length} วิชา ·{' '}
+                {formatNumber(current.items.reduce((sum, o) => sum + weeklyHours(o.schedule), 0))} ชม./สัปดาห์
+              </p>
+            </div>
+            <Timetable
+              week={week}
+              empty={
+                untimed === current.items.length
+                  ? 'ยังไม่มีวิชาไหนใส่วันเวลาเรียน กด "แก้ไข" ที่วิชาด้านล่างเพื่อใส่'
+                  : untimed > 0
+                    ? `อีก ${untimed} วิชายังไม่มีวันเวลาเรียน จึงไม่ขึ้นในตาราง`
+                    : undefined
+              }
+            />
+          </div>
 
-                {isOwner && !offering.confirmed_by_owner ? (
-                  <div className="mt-3 border-t border-line-soft pt-3">
-                    <ActionForm
-                      inline
-                      submitLabel="ยืนยันรายวิชานี้"
-                      action={confirmTeachingOffering.bind(null, offering.id)}
-                    />
-                  </div>
-                ) : null}
-
-                {canChange ? (
-                  <details className="mt-3 border-t border-line-soft pt-3">
-                    <summary className="cursor-pointer text-sm font-semibold text-brand">แก้ไข / ลบ</summary>
-                    <div className="mt-3 space-y-3">
-                      <ActionForm action={updateTeachingOffering.bind(null, offering.id)} variant="secondary">
-                        <OfferingFields offering={offering} />
-                      </ActionForm>
-                      <ActionForm
-                        inline
-                        variant="danger"
-                        submitLabel="ลบรายวิชา"
-                        confirmText="ลบรายวิชานี้?"
-                        action={deleteTeachingOffering.bind(null, offering.id)}
-                      />
-                    </div>
-                  </details>
-                ) : null}
-              </li>
+          <ul className="grid gap-3 lg:grid-cols-2">
+            {current.items.map((offering, index) => (
+              <CourseCard
+                key={offering.id}
+                offering={offering}
+                colour={colourOf(index)}
+                canChange={canChange}
+                canConfirm={isOwner && !offering.confirmed_by_owner}
+              />
             ))}
           </ul>
-        </Section>
-      ))}
+        </>
+      ) : null}
     </div>
+  );
+}
+
+function CourseCard({
+  offering,
+  colour,
+  canChange,
+  canConfirm,
+}: {
+  offering: TeachingOffering;
+  colour: string;
+  canChange: boolean;
+  canConfirm: boolean;
+}) {
+  const hours = weeklyHours(offering.schedule);
+  const facts = [
+    offering.student_count !== null && `นศ. ${offering.student_count} คน`,
+    offering.credits !== null && `${formatNumber(offering.credits)} หน่วยกิต`,
+    hours > 0 && `${formatNumber(hours)} ชม./สัปดาห์`,
+  ].filter(Boolean);
+  return (
+    <li
+      id={`course-${offering.id}`}
+      className="flex scroll-mt-24 flex-col rounded-xl border border-line bg-surface p-4 target:border-ink/40 sm:p-5"
+    >
+      <div className="flex gap-3">
+        <span aria-hidden style={{ backgroundColor: colour }} className="w-1 shrink-0 self-stretch rounded-full" />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+            <p className="text-base font-semibold text-ink">{offering.course_code}</p>
+            {offering.section_no ? (
+              <p className="text-sm text-ink-muted tabular-nums">กลุ่ม {offering.section_no}</p>
+            ) : null}
+          </div>
+          {offering.title ? <p className="mt-0.5 text-sm text-ink">{offering.title}</p> : null}
+          {!offering.confirmed_by_owner ? (
+            <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-amber-800">
+              <span aria-hidden className="size-2 rounded-full bg-amber-500" />
+              รอเจ้าของยืนยัน
+            </p>
+          ) : null}
+        </div>
+      </div>
+
+      {offering.schedule.length > 0 ? (
+        <ul className="mt-3 divide-y divide-line-soft border-t border-line-soft">
+          {offering.schedule.map((slot) => (
+            <li
+              key={`${slot.weekday}-${slot.start}`}
+              className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-3 py-2 text-sm sm:grid-cols-[5.5rem_7rem_minmax(0,1fr)]"
+            >
+              <span className="font-medium text-ink">{WEEKDAYS[slot.weekday]?.long}</span>
+              <span className="text-ink tabular-nums">
+                {slot.start}–{slot.end}
+              </span>
+              {slot.room ? (
+                <span className="col-start-2 inline-flex min-w-0 items-center gap-1 text-ink-muted sm:col-start-3">
+                  <MapPin aria-hidden size={14} strokeWidth={1.75} className="shrink-0" />
+                  <span className="truncate">{slot.room}</span>
+                </span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mt-3 flex items-center gap-1.5 border-t border-line-soft pt-3 text-sm text-ink-muted">
+          <CalendarClock aria-hidden size={16} strokeWidth={1.75} />
+          ยังไม่มีวันเวลาเรียน
+        </p>
+      )}
+
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-3">
+        <p className="text-xs text-ink-muted tabular-nums">{facts.join(' · ') || 'ไม่มีรายละเอียดเพิ่ม'}</p>
+        <div className="flex flex-wrap gap-2">
+          {canConfirm ? (
+            <ActionForm inline submitLabel="ยืนยันรายวิชานี้" action={confirmTeachingOffering.bind(null, offering.id)} />
+          ) : null}
+          {canChange ? (
+            <FormDialog
+              key={offering.updated_at}
+              triggerLabel={offering.schedule.length > 0 ? 'แก้ไข' : 'ใส่วันเวลา'}
+              triggerAriaLabel={`แก้ไข ${offering.course_code}`}
+              triggerClassName={secondaryButtonClass}
+              title={`แก้ไข ${offering.course_code}`}
+              subtitle={offering.title ?? undefined}
+            >
+              <ActionForm action={updateTeachingOffering.bind(null, offering.id)} submitLabel="บันทึก">
+                <OfferingFields offering={offering} />
+              </ActionForm>
+              <div className="mb-5 border-t border-line-soft pt-4">
+                <ActionForm
+                  inline
+                  variant="danger"
+                  submitLabel="ลบรายวิชานี้"
+                  confirmText={`ลบ ${offering.course_code} ออกจากรายวิชาที่สอน?`}
+                  action={deleteTeachingOffering.bind(null, offering.id)}
+                />
+              </div>
+            </FormDialog>
+          ) : null}
+        </div>
+      </div>
+    </li>
   );
 }

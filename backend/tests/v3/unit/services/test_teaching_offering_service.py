@@ -1,9 +1,11 @@
 """Teaching offering rules with mocked DAOs (V4 #354)."""
 
+from decimal import Decimal
 from unittest.mock import MagicMock, create_autospec
 from uuid import uuid4
 
 import pytest
+from pydantic import ValidationError
 
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
 from app.v2.models.enums import PositionCode, SubmissionStatus
@@ -13,6 +15,7 @@ from app.v2.models.teaching_offering import TeachingOffering
 from app.v3.daos.lecturer_dao import LecturerDAO
 from app.v3.daos.teaching_offering_dao import TeachingOfferingDAO
 from app.v3.dtos.teaching_offering_dto import (
+    ScheduleSlot,
     TeachingOfferingCreateRequest,
     TeachingOfferingListQuery,
     TeachingOfferingUpdateRequest,
@@ -247,6 +250,42 @@ def test_an_offering_on_a_submitted_sheet_cannot_change(
         service.update_offering(uuid4(), OWNER_ACTOR, TeachingOfferingUpdateRequest(title="x"))
 
 
+def test_the_schedule_of_an_offering_on_a_submitted_sheet_can_change(
+    service: TeachingOfferingService, offering_dao: MagicMock
+) -> None:
+    stored(offering_dao)
+    claimed_by_sheet(offering_dao, SubmissionStatus.SENT_TO_FACULTY)
+    slot = ScheduleSlot(weekday=2, start="13:30", end="15:00", room="LC5-S204")
+
+    result = service.update_offering(
+        uuid4(), OWNER_ACTOR, TeachingOfferingUpdateRequest(schedule=[slot])
+    )
+
+    assert [s.model_dump() for s in result.schedule] == [
+        {"weekday": 2, "start": "13:30", "end": "15:00", "room": "LC5-S204"}
+    ]
+
+
+def test_the_full_edit_form_with_only_a_new_schedule_passes_on_a_submitted_sheet(
+    service: TeachingOfferingService, offering_dao: MagicMock
+) -> None:
+    stored(offering_dao, section_no="1", credits=Decimal("3.00"))
+    claimed_by_sheet(offering_dao, SubmissionStatus.DEPT_APPROVED)
+    form = TeachingOfferingUpdateRequest(
+        academic_year=2567,
+        term=1,
+        course_code="CS361",
+        section_no="1",
+        credits=3,
+        schedule=[ScheduleSlot(weekday=1, start="09:30", end="11:00")],
+    )
+
+    assert len(service.update_offering(uuid4(), OWNER_ACTOR, form).schedule) == 1
+
+    with pytest.raises(ConflictError, match="dept_approved"):
+        service.update_offering(uuid4(), OWNER_ACTOR, form.model_copy(update={"section_no": "2"}))
+
+
 def test_the_year_of_a_claimed_offering_cannot_change(
     service: TeachingOfferingService, offering_dao: MagicMock
 ) -> None:
@@ -310,3 +349,55 @@ def test_owner_deletes_an_unclaimed_offering(
     service.delete_offering(uuid4(), OWNER_ACTOR)
 
     offering_dao.delete.assert_called_once_with(offering)
+
+
+# --- weekly schedule (#381) ------------------------------------------------------------
+
+
+def test_create_stores_the_schedule_in_weekday_and_time_order(
+    service: TeachingOfferingService, offering_dao: MagicMock
+) -> None:
+    data = TeachingOfferingCreateRequest(
+        academic_year=2567,
+        term=1,
+        course_code="CS223",
+        schedule=[
+            {"weekday": 4, "start": "13:30", "end": "15:00", "room": " "},
+            {"weekday": 2, "start": "13:30:00", "end": "15:00", "room": "LC5-S204"},
+        ],
+    )
+
+    service.create_offering(OWNER.lecturer_id, OWNER_ACTOR, data)
+
+    assert offering_dao.add.call_args.args[0].schedule == [
+        {"weekday": 2, "start": "13:30", "end": "15:00", "room": "LC5-S204"},
+        {"weekday": 4, "start": "13:30", "end": "15:00", "room": None},
+    ]
+
+
+def test_a_new_offering_has_an_empty_schedule(
+    service: TeachingOfferingService, offering_dao: MagicMock
+) -> None:
+    assert service.create_offering(OWNER.lecturer_id, OWNER_ACTOR, CREATE).schedule == []
+
+
+@pytest.mark.parametrize(
+    "slot",
+    [
+        {"weekday": 2, "start": "15:00", "end": "13:30"},
+        {"weekday": 2, "start": "13:30", "end": "13:30"},
+        {"weekday": 0, "start": "09:00", "end": "10:30"},
+        {"weekday": 8, "start": "09:00", "end": "10:30"},
+        {"weekday": 2, "start": "25:00", "end": "26:00"},
+    ],
+)
+def test_an_invalid_slot_is_rejected(slot: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        TeachingOfferingCreateRequest(
+            academic_year=2567, term=1, course_code="CS361", schedule=[slot]
+        )
+
+
+def test_the_schedule_cannot_be_set_to_null() -> None:
+    with pytest.raises(ValidationError):
+        TeachingOfferingUpdateRequest(schedule=None)

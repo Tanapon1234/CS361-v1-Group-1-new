@@ -207,6 +207,11 @@ html:has(.manage-drawer[open]) {
   transform-origin: left;
   animation: summary-meter-fill 420ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
 }
+/* แถบวิชาในตารางสอน: ยืดจากเวลาเริ่มครั้งเดียวตอนโหลด */
+.timetable-bar {
+  transform-origin: left;
+  animation: summary-meter-fill 360ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
 
 /* วงแหวนคะแนน: ส่วนที่ได้แล้ววาดจากด้านบนตามเข็มครั้งเดียวตอนโหลด */
 @keyframes score-ring-draw {

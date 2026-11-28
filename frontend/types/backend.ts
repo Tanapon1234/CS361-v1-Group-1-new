@@ -328,6 +328,14 @@ export interface Entry {
 }
 
 /** A course one lecturer taught in one term (V4 #354); `term` is null on offerings converted from older lines */
+/** One weekly meeting of a course. weekday: 1 = Monday ... 7 = Sunday; times are "HH:MM" */
+export interface ScheduleSlot {
+  weekday: number;
+  start: string;
+  end: string;
+  room: string | null;
+}
+
 export interface TeachingOffering {
   id: string;
   lecturer_id: string;
@@ -338,6 +346,8 @@ export interface TeachingOffering {
   title: string | null;
   student_count: number | null;
   credits: number | null;
+  /** Weekly slots, weekday then start time; empty when no time was entered */
+  schedule: ScheduleSlot[];
   entered_by: string;
   /** False while an offering staff made or changed waits for the owner to confirm it */
   confirmed_by_owner: boolean;

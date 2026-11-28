@@ -4,6 +4,16 @@ import { backend } from '@/lib/backend/client';
 import { attempt, compact, int, num, requiredText, text, type ActionState } from '@/lib/backend/form';
 import { thaiOfferingMessage } from '@/lib/backend/offering-messages';
 
+/** The ScheduleFields rows, sent as one JSON field; the backend validates each slot */
+function schedule(form: FormData): unknown[] {
+  try {
+    const parsed: unknown = JSON.parse(text(form, 'schedule_json') ?? '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 function offeringBody(form: FormData) {
   return {
     academic_year: int(form, 'academic_year'),
@@ -13,27 +23,20 @@ function offeringBody(form: FormData) {
     title: text(form, 'title'),
     student_count: int(form, 'student_count'),
     credits: num(form, 'credits'),
+    schedule: schedule(form),
   };
 }
 
-export async function createTeachingOffering(
-  lecturerId: string,
-  _: ActionState,
-  form: FormData
-): Promise<ActionState> {
+export async function createTeachingOffering(lecturerId: string, _: ActionState, form: FormData): Promise<ActionState> {
   return thaiOfferingMessage(
     await attempt(
       () => backend('POST', `/lecturers/${lecturerId}/teaching-offerings`, { body: offeringBody(form) }),
-      'เพิ่มรายวิชาแล้ว'
-    )
+      'เพิ่มรายวิชาแล้ว',
+    ),
   );
 }
 
-export async function updateTeachingOffering(
-  offeringId: string,
-  _: ActionState,
-  form: FormData
-): Promise<ActionState> {
+export async function updateTeachingOffering(offeringId: string, _: ActionState, form: FormData): Promise<ActionState> {
   return thaiOfferingMessage(
     await attempt(() =>
       // year, term and course code cannot be cleared: leave them out when the form has none
@@ -43,23 +46,23 @@ export async function updateTeachingOffering(
             Object.entries(offeringBody(form)).map(([key, value]) => [
               key,
               ['academic_year', 'term', 'course_code'].includes(key) && !value ? undefined : value,
-            ])
-          )
+            ]),
+          ),
         ),
-      })
-    )
+      }),
+    ),
   );
 }
 
 export async function deleteTeachingOffering(offeringId: string): Promise<ActionState> {
   return thaiOfferingMessage(
-    await attempt(() => backend('DELETE', `/teaching-offerings/${offeringId}`), 'ลบรายวิชาแล้ว')
+    await attempt(() => backend('DELETE', `/teaching-offerings/${offeringId}`), 'ลบรายวิชาแล้ว'),
   );
 }
 
 /** The owner confirms an offering staff made or changed on their behalf */
 export async function confirmTeachingOffering(offeringId: string): Promise<ActionState> {
   return thaiOfferingMessage(
-    await attempt(() => backend('POST', `/teaching-offerings/${offeringId}/confirm`), 'ยืนยันรายวิชาแล้ว')
+    await attempt(() => backend('POST', `/teaching-offerings/${offeringId}/confirm`), 'ยืนยันรายวิชาแล้ว'),
   );
 }
