@@ -2,7 +2,7 @@ import Link from 'next/link';
 
 import { RoundStatusMark } from '@/components/manage/round-status';
 import type { RoundStatus } from '@/components/manage/round-status';
-import { EmptyNote, StatusBadge, buttonClass } from '@/components/manage/ui';
+import { EmptyNote, StatusBadge, buttonClass, rowHoverClass } from '@/components/manage/ui';
 import type { EvaluationRound, Submission } from '@/types/backend';
 
 export interface HeadSheet {
@@ -43,7 +43,7 @@ export function HeadReviewRounds({
             </div>
             <ul className="divide-y divide-line border-y border-line">
               {items.map(({ submission, lecturerName, noReviewer }) => (
-                <li key={submission.id} className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3.5">
+                <li key={submission.id} className={`${rowHoverClass} flex flex-wrap items-center gap-x-6 gap-y-2 py-3.5`}>
                   <div className="min-w-0 flex-1 basis-48">
                     <p className="font-medium text-ink">{lecturerName}</p>
                     {noReviewer ? (

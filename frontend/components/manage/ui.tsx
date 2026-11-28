@@ -1,3 +1,13 @@
+import {
+  BadgeCheck,
+  ClipboardList,
+  Landmark,
+  PencilLine,
+  Send,
+  Undo2,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
@@ -13,15 +23,19 @@ export const inputClass =
   'w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted/60 focus:border-brand focus:outline-none disabled:bg-surface-alt disabled:text-ink-muted';
 
 export const buttonClass =
-  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-brand px-4 py-2 sm:min-h-0 text-sm font-semibold text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-brand px-4 py-2 sm:min-h-0 text-sm font-semibold text-white transition-[background-color,transform] duration-150 hover:bg-brand-hover active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60';
 
 export const secondaryButtonClass =
-  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 sm:min-h-0 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 sm:min-h-0 text-sm font-semibold text-ink transition-[color,background-color,border-color,transform] duration-150 hover:border-brand hover:text-brand active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60';
 
 export const dangerButtonClass =
-  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-brand/30 bg-surface px-3 py-1.5 sm:min-h-0 text-sm font-semibold text-brand transition-colors hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-brand/30 bg-surface px-3 py-1.5 sm:min-h-0 text-sm font-semibold text-brand transition-[background-color,transform] duration-150 hover:bg-brand-soft active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60';
 
 export const linkClass = 'font-semibold text-brand hover:underline';
+
+/** A list row that tints on hover, the tint running a little past the text on both sides */
+export const rowHoverClass =
+  'relative isolate before:pointer-events-none before:absolute before:inset-y-1 before:-inset-x-3 before:-z-10 before:rounded-xl before:transition-colors before:duration-150 hover:before:bg-line-soft/70';
 /** A link that is the main tap target of a list row: 40px tall on phone widths */
 export const rowLinkClass = `${linkClass} inline-flex min-h-10 items-center sm:min-h-0`;
 
@@ -180,23 +194,25 @@ export function EmptyNote({ children }: { children: ReactNode }) {
   );
 }
 
-/** Dot colour and word colour per sheet status; the word carries the meaning, text stays >= 4.5:1 */
-const STATUS_TONE: Record<SubmissionStatus, { dot: string; text: string }> = {
-  draft: { dot: 'bg-zinc-400', text: 'text-ink-muted' },
-  submitted: { dot: 'bg-sky-600', text: 'text-sky-800' },
-  assessing: { dot: 'bg-amber-600', text: 'text-amber-800' },
-  dept_review: { dot: 'bg-violet-600', text: 'text-violet-800' },
-  returned: { dot: 'bg-brand', text: 'text-brand' },
-  dept_approved: { dot: 'bg-emerald-600', text: 'text-emerald-800' },
-  sent_to_faculty: { dot: 'bg-emerald-700', text: 'text-emerald-900' },
+/** Icon and pill colours per sheet status, same pill shape as the round's RoundStatusMark */
+const STATUS_LOOK: Record<SubmissionStatus, { icon: LucideIcon; tone: string }> = {
+  draft: { icon: PencilLine, tone: 'bg-zinc-100 text-zinc-700 ring-zinc-500/20' },
+  submitted: { icon: Send, tone: 'bg-sky-50 text-sky-800 ring-sky-600/20' },
+  assessing: { icon: ClipboardList, tone: 'bg-amber-50 text-amber-800 ring-amber-600/25' },
+  dept_review: { icon: Users, tone: 'bg-violet-50 text-violet-800 ring-violet-600/20' },
+  returned: { icon: Undo2, tone: 'bg-red-50 text-red-700 ring-red-600/20' },
+  dept_approved: { icon: BadgeCheck, tone: 'bg-emerald-50 text-emerald-800 ring-emerald-600/20' },
+  sent_to_faculty: { icon: Landmark, tone: 'bg-emerald-50 text-emerald-900 ring-emerald-700/25' },
 };
 
-/** A sheet's status as a dot and a word, no box around it */
+/** A sheet's status as a small pill: line icon plus word, the word carries the meaning */
 export function StatusBadge({ status }: { status: SubmissionStatus }) {
-  const tone = STATUS_TONE[status];
+  const { icon: Icon, tone } = STATUS_LOOK[status];
   return (
-    <span className={`inline-flex items-center gap-1.5 text-[13px] font-medium whitespace-nowrap ${tone.text}`}>
-      <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${tone.dot}`} />
+    <span
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset ${tone}`}
+    >
+      <Icon aria-hidden size={14} strokeWidth={1.75} className="shrink-0" />
       {SUBMISSION_STATUS_LABEL[status]}
     </span>
   );
@@ -238,7 +254,9 @@ export function Table({ head, children }: { head: ReactNode[]; children: ReactNo
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-line-soft">{children}</tbody>
+        <tbody className="divide-y divide-line-soft [&>tr]:transition-colors [&>tr]:duration-150 [&>tr:hover]:bg-line-soft/50">
+          {children}
+        </tbody>
       </table>
     </div>
   );

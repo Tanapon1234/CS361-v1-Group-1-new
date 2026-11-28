@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
-import { RoundSheetList } from '@/components/manage/round-sheet-list';
+import { RoundOverview } from '@/components/manage/round-overview';
 import {
   EmptyNote,
   PageHeader,
@@ -65,8 +65,8 @@ export default async function SubmissionsPage({
   const lecturerName = new Map(lecturers?.items.map((l) => [l.lecturer_id, l.name_th]));
 
   return (
-    <div className="space-y-6">
-      <PageHeader title="ใบภาระงาน" description="กรอกภาระงานประจำภาค แนบหลักฐาน และติดตามการอนุมัติ" />
+    <div className="space-y-10">
+      <PageHeader title="ใบภาระงาน" />
 
       {!me ? (
         <EmptyNote>
@@ -75,12 +75,7 @@ export default async function SubmissionsPage({
       ) : (
         <>
           {scope === 'mine' && myRounds ? (
-            <Section
-              title="ใบภาระงานของฉัน"
-              description="แยกตามรอบประเมิน รอบที่เปิดรับอยู่ และรอบที่ฉันมีใบแล้ว"
-            >
-              <RoundSheetList rounds={myRounds} mine={submissions?.items ?? []} mayCreate={canCreate} />
-            </Section>
+            <RoundOverview rounds={myRounds} mine={submissions?.items ?? []} mayCreate={canCreate} title="ทุกรอบ" />
           ) : null}
 
           {scope === 'all' && rounds ? (
