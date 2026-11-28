@@ -304,6 +304,8 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
               const score = summary.categories.find((c) => c.category_id === category.id);
               const capped = score?.capped_score ?? 0;
               const frozen = totals?.categories.find((c) => c.category_id === category.id)?.capped_score;
+              // a category whose rubric has nothing turned on for this round gets no add button
+              const canAdd = editable && categorySections.some((s) => s.section.items.some((item) => item.is_active));
               const pendingInCategory = entriesInCategory.filter((entry) => !entry.confirmed_by_owner).length;
               return (
                 <SheetCategory
@@ -321,7 +323,7 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
                       : undefined
                   }
                   addForm={
-                    editable ? (
+                    canAdd ? (
                       <div className="space-y-3">
                         {!isOwner ? (
                           <p className="text-xs text-ink-muted">
@@ -356,7 +358,11 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
                   ) : null}
                   {entriesInCategory.length === 0 ? (
                     <EmptyNote>
-                      {editable ? 'ยังไม่มีรายการในหมวดนี้ กด เพิ่มรายการ ด้านบนเพื่อเริ่ม' : 'ยังไม่มีรายการในหมวดนี้'}
+                      {canAdd
+                        ? 'ยังไม่มีรายการในหมวดนี้ กด เพิ่มรายการ ด้านบนเพื่อเริ่ม'
+                        : editable
+                          ? 'เกณฑ์รอบนี้ไม่มีรายการให้เลือกในหมวดนี้'
+                          : 'ยังไม่มีรายการในหมวดนี้'}
                     </EmptyNote>
                   ) : (
                     <ul className="space-y-3">
