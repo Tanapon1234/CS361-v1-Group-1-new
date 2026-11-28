@@ -3,12 +3,12 @@ import Link from 'next/link';
 
 import { createSubmission } from '@/app/manage/actions/workload';
 import { ActionForm } from '@/components/manage/action-form';
-import { SheetPath } from '@/components/manage/round-sheet-list';
+import { SheetTrack } from '@/components/manage/round-sheet-list';
 import type { RoundStatus } from '@/components/manage/round-status';
 import { buttonClass, linkClass, secondaryButtonClass } from '@/components/manage/ui';
-import { getSubmissionSummary } from '@/lib/backend/api';
-import { formatNumber, formatScore } from '@/lib/backend/labels';
-import type { EvaluationRound, Submission } from '@/types/backend';
+import { getRubricForm, getSubmission, getSubmissionSummary } from '@/lib/backend/api';
+import { formatDateTime, formatNumber, formatScore } from '@/lib/backend/labels';
+import type { EvaluationRound, RubricForm, RubricFormSection, Submission, SubmissionDetail } from '@/types/backend';
 
 export interface RoundWithState {
   round: EvaluationRound;
@@ -78,7 +78,7 @@ function ScoreRing({ value, target }: { value: number; target: number }) {
   const share = target > 0 ? Math.min(value / target, 1) : 1;
   const met = value >= target;
   return (
-    <div className="relative size-36 shrink-0">
+    <div className="relative size-28 shrink-0 sm:size-36">
       <svg viewBox="0 0 128 128" className="size-full -rotate-90" aria-hidden>
         <circle cx="64" cy="64" r={r} fill="none" stroke="var(--color-line-soft)" strokeWidth="10" />
         <circle
@@ -96,7 +96,7 @@ function ScoreRing({ value, target }: { value: number; target: number }) {
         />
       </svg>
       <div className="absolute inset-0 grid place-content-center text-center">
-        <span className="text-2xl font-semibold text-ink tabular-nums">{formatScore(value)}</span>
+        <span className="text-xl font-semibold text-ink tabular-nums sm:text-2xl">{formatScore(value)}</span>
         {target > 0 ? (
           <span className="text-xs text-ink-muted tabular-nums">จาก {formatNumber(target)}</span>
         ) : null}
@@ -105,26 +105,54 @@ function ScoreRing({ value, target }: { value: number; target: number }) {
   );
 }
 
-/** Teaching credits as one block per required credit, filled up to what the sheet has */
-function CreditMeter({ value, min }: { value: number; min: number }) {
-  const blocks = Math.max(1, Math.min(Math.round(min), 12));
-  const filled = Math.min(Math.floor((value / (min || 1)) * blocks), blocks);
+/** Item id → category id, walking every section and sub-section of the rubric */
+function categoryOfItem(form: RubricForm) {
+  const map = new Map<number, number>();
+  const walk = (categoryId: number, sections: RubricFormSection[]) => {
+    for (const section of sections) {
+      for (const item of section.items) map.set(item.id, categoryId);
+      walk(categoryId, section.children);
+    }
+  };
+  for (const category of form.categories) walk(category.id, category.sections);
+  return map;
+}
+
+/** How many lines the sheet has in each category, in rubric order, plus the newest edit */
+function sheetFacts(detail: SubmissionDetail | null, form: RubricForm | null) {
+  if (!detail || !form) return null;
+  const categoryOf = categoryOfItem(form);
+  const counts = form.categories.map((category) => ({
+    id: category.id,
+    name: category.name_th,
+    count: detail.entries.filter((entry) => categoryOf.get(entry.item_id) === category.id).length,
+  }));
+  const lastEdit = [detail.updated_at, ...detail.entries.map((entry) => entry.updated_at)].sort().at(-1) ?? null;
+  return {
+    counts,
+    total: detail.entries.length,
+    toConfirm: detail.entries.filter((entry) => !entry.confirmed_by_owner).length,
+    lastEdit,
+  };
+}
+
+/** One number per category; empty categories stay muted so the filled ones stand out */
+function CategoryCounts({ counts, total }: { counts: { id: number; name: string; count: number }[]; total: number }) {
   return (
-    <div className="space-y-1.5">
-      <p className="flex items-baseline justify-between gap-3 text-sm">
-        <span className="text-ink-muted">หน่วยกิตสอน</span>
-        <span className="font-medium text-ink tabular-nums">
-          {formatNumber(value)} / {formatNumber(min)}
-        </span>
+    <div className="space-y-2">
+      <p className="text-sm text-ink-muted">
+        รายการในใบ <span className="font-medium text-ink tabular-nums">{formatNumber(total)}</span>
       </p>
-      <div aria-hidden className="flex gap-1">
-        {Array.from({ length: blocks }, (_, index) => (
-          <span
-            key={index}
-            className={`h-1.5 flex-1 rounded-full ${index < filled ? (value >= min ? 'bg-emerald-600' : 'bg-ink') : 'bg-line-soft'}`}
-          />
+      <dl className="grid grid-cols-[repeat(auto-fit,minmax(5.5rem,1fr))] gap-x-4 gap-y-3">
+        {counts.map((category) => (
+          <div key={category.id} className="flex flex-col-reverse gap-0.5">
+            <dt className="text-xs leading-snug text-ink-muted">{category.name}</dt>
+            <dd className={`text-2xl font-semibold tabular-nums ${category.count > 0 ? 'text-ink' : 'text-ink-muted/60'}`}>
+              {formatNumber(category.count)}
+            </dd>
+          </div>
         ))}
-      </div>
+      </dl>
     </div>
   );
 }
@@ -137,8 +165,17 @@ const LABEL: Record<NextTask['kind'], string> = {
 
 export async function NextTaskPanel({ task, mayCreate }: { task: NextTask; mayCreate: boolean }) {
   const { round, daysLeft } = task.entry;
-  const summary = task.kind === 'start' ? null : await getSubmissionSummary(task.submission.id).catch(() => null);
+  const [summary, detail, form] =
+    task.kind === 'start'
+      ? [null, null, null]
+      : await Promise.all([
+          getSubmissionSummary(task.submission.id).catch(() => null),
+          getSubmission(task.submission.id).catch(() => null),
+          getRubricForm(round.rubric_version_id).catch(() => null),
+        ]);
+  const facts = sheetFacts(detail, form);
   const returned = task.kind === 'continue' && task.submission.status === 'returned';
+  const sentAt = task.kind === 'waiting' ? task.submission.submitted_at : null;
 
   return (
     <section
@@ -155,32 +192,51 @@ export async function NextTaskPanel({ task, mayCreate }: { task: NextTask; mayCr
 
       {task.kind === 'start' ? (
         <p className="mt-4 max-w-prose text-ink-muted">ยังไม่ได้เริ่มกรอกใบภาระงานของรอบนี้</p>
-      ) : summary ? (
-        <div className="mt-6 flex flex-col gap-6 sm:flex-row sm:items-center sm:gap-10">
-          <ScoreRing value={summary.capped_total} target={summary.min_required} />
-          <div className="min-w-0 flex-1 space-y-5">
-            <div>
-              <p className="text-lg font-semibold text-ink">
-                {summary.min_required <= 0
-                  ? 'รอบนี้ไม่มีเกณฑ์ขั้นต่ำ'
-                  : summary.meets_min_required
-                    ? 'ผ่านเกณฑ์ขั้นต่ำแล้ว'
-                    : `ขาดอีก ${formatNumber(summary.min_required - summary.capped_total)} คะแนน`}
-              </p>
-              <p className="text-sm text-ink-muted">
-                {returned ? 'ใบถูกตีกลับ แก้ไขแล้วส่งอีกครั้ง' : 'คะแนนหลังตัดเพดาน เทียบกับเกณฑ์ขั้นต่ำของรอบ'}
-              </p>
-            </div>
-            {summary.min_teaching_credits > 0 ? (
-              <CreditMeter value={summary.teaching_credits} min={summary.min_teaching_credits} />
-            ) : null}
-            <SheetPath status={task.submission.status} />
-          </div>
-        </div>
       ) : (
-        <div className="mt-4">
-          <SheetPath status={task.submission.status} />
-        </div>
+        <>
+          {summary ? (
+            <div className="mt-6 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-5 gap-y-6 sm:gap-x-10">
+              <div className="sm:row-span-2">
+                <ScoreRing value={summary.capped_total} target={summary.min_required} />
+              </div>
+              <div className="sm:self-end">
+                <p className="text-lg font-semibold text-ink">
+                  {summary.min_required <= 0
+                    ? 'รอบนี้ไม่มีเกณฑ์ขั้นต่ำ'
+                    : summary.meets_min_required
+                      ? 'ผ่านเกณฑ์ขั้นต่ำแล้ว'
+                      : `ขาดอีก ${formatNumber(summary.min_required - summary.capped_total)} คะแนน`}
+                </p>
+                <p className="text-sm text-ink-muted">
+                  {returned ? 'ใบถูกตีกลับ แก้ไขแล้วส่งอีกครั้ง' : 'คะแนนหลังตัดเพดาน เทียบกับเกณฑ์ขั้นต่ำของรอบ'}
+                </p>
+              </div>
+              {facts ? (
+                <div className="col-span-2 sm:col-span-1 sm:col-start-2 sm:self-start">
+                  <CategoryCounts counts={facts.counts} total={facts.total} />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div className="mt-7">
+            <SheetTrack status={task.submission.status} />
+          </div>
+
+          {facts && (facts.toConfirm > 0 || sentAt || facts.lastEdit) ? (
+            <p className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-muted">
+              {facts.toConfirm > 0 ? (
+                <span className="inline-flex items-center gap-1.5 font-medium text-brand">
+                  <span aria-hidden className="size-1.5 rounded-full bg-brand" />
+                  รอคุณยืนยัน {formatNumber(facts.toConfirm)} รายการ
+                </span>
+              ) : null}
+              <span>
+                {sentAt ? `ส่งเมื่อ ${formatDateTime(sentAt)}` : `แก้ไขล่าสุด ${formatDateTime(facts.lastEdit)}`}
+              </span>
+            </p>
+          ) : null}
+        </>
       )}
 
       <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-line-soft pt-5">

@@ -65,6 +65,74 @@ export function SheetPath({ status }: { status: SubmissionStatus }) {
 }
 
 /**
+ * The same path drawn large for the "ต้องทำตอนนี้" panel: four stops on one line. The ink fill
+ * runs from the first stop to the current one on load and the current stop ripples once
+ * (globals.css `.sheet-track-*`). The current stop is brand red while the sheet waits on its owner.
+ */
+export function SheetTrack({ status }: { status: SubmissionStatus }) {
+  const at = AT[status];
+  const done = status === 'dept_approved' || status === 'sent_to_faculty';
+  const mine = status === 'draft' || status === 'returned';
+  const reached = done ? PATH.length - 1 : at;
+  return (
+    <div className="space-y-3">
+      <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
+        <span className="text-ink-muted">สถานะใบ</span>
+        <span className={`font-medium ${status === 'returned' ? 'text-brand' : 'text-ink'}`}>
+          {SUBMISSION_STATUS_LABEL[status]}
+        </span>
+      </p>
+      <ol aria-label={`ขั้นที่ ${at + 1} จาก ${PATH.length}`} className="relative grid grid-cols-4">
+        <span aria-hidden className="absolute top-[7px] right-[12.5%] left-[12.5%] h-0.5 rounded-full bg-line-soft" />
+        <span
+          aria-hidden
+          className="sheet-track-fill absolute top-[7px] left-[12.5%] h-0.5 origin-left rounded-full bg-ink"
+          style={{ width: `${(reached / (PATH.length - 1)) * 75}%` }}
+        />
+        {PATH.map((step, index) => {
+          const passed = index < at || done;
+          const current = index === at && !done;
+          return (
+            <li
+              key={step}
+              aria-current={current ? 'step' : undefined}
+              className="relative flex flex-col items-center gap-2 text-center"
+            >
+              <span
+                aria-hidden
+                className={`relative grid size-4 place-items-center rounded-full ${
+                  passed
+                    ? 'bg-ink'
+                    : current
+                      ? `border-2 bg-surface ${mine ? 'border-brand' : 'border-ink'}`
+                      : 'border-2 border-line bg-surface'
+                }`}
+              >
+                {current ? (
+                  <>
+                    <span className={`size-1.5 rounded-full ${mine ? 'bg-brand' : 'bg-ink'}`} />
+                    <span
+                      className={`sheet-track-ripple absolute -inset-0.5 rounded-full border-2 ${mine ? 'border-brand' : 'border-ink'}`}
+                    />
+                  </>
+                ) : null}
+              </span>
+              <span
+                className={`text-xs leading-snug ${
+                  current ? (mine ? 'font-medium text-brand' : 'font-medium text-ink') : passed ? 'text-ink' : 'text-ink-muted'
+                }`}
+              >
+                {step}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
+/**
  * One row per evaluation round: the round with its state, due date and criteria; where my sheet
  * is; its score; and the one thing to do next. Rounds already closed are listed only when I have
  * a sheet there.
