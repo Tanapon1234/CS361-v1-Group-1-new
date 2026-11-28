@@ -1,4 +1,4 @@
-import { Lock, LockOpen, ClockAlert, type LucideIcon } from 'lucide-react';
+import { CalendarCheck2, CalendarClock, CalendarX2, type LucideIcon } from 'lucide-react';
 
 /** open: takes assignments; overdue: marked open but past its deadline; closed: not open */
 export type RoundStatus = 'open' | 'overdue' | 'closed';
@@ -29,8 +29,8 @@ export const roundStatusHint = (status: RoundStatus) => STATUS[status].hint;
 /** Colour of the left edge of a round row or fold: the state as structure, not a tag */
 export const roundStatusRail = (status: RoundStatus) => `border-l-4 ${STATUS[status].rail}`;
 
-/** Lock open while the round takes sheets, a clock past its deadline, a lock once closed */
-const ICON: Record<RoundStatus, LucideIcon> = { open: LockOpen, overdue: ClockAlert, closed: Lock };
+/** One calendar family: a tick while the round takes sheets, a clock past its deadline, a cross once closed */
+const ICON: Record<RoundStatus, LucideIcon> = { open: CalendarCheck2, overdue: CalendarClock, closed: CalendarX2 };
 
 /** Traffic-light tones: green open, yellow past the deadline, red closed */
 const TONE: Record<RoundStatus, string> = {
@@ -49,7 +49,7 @@ export function RoundStatusMark({ status }: { status: RoundStatus }) {
     <span
       className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset ${TONE[status]}`}
     >
-      <Icon aria-hidden size={13} strokeWidth={1.75} className="shrink-0" />
+      <Icon aria-hidden size={14} strokeWidth={1.75} className="shrink-0" />
       {STATUS[status].label}
     </span>
   );
