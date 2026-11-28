@@ -32,19 +32,24 @@ export const roundStatusRail = (status: RoundStatus) => `border-l-4 ${STATUS[sta
 /** Lock open while the round takes sheets, a clock past its deadline, a lock once closed */
 const ICON: Record<RoundStatus, LucideIcon> = { open: LockOpen, overdue: ClockAlert, closed: Lock };
 
+/** Traffic-light tones: green open, yellow past the deadline, red closed */
+const TONE: Record<RoundStatus, string> = {
+  open: 'bg-emerald-50 text-emerald-800 ring-emerald-600/20',
+  overdue: 'bg-amber-50 text-amber-800 ring-amber-600/25',
+  closed: 'bg-red-50 text-red-700 ring-red-600/20',
+};
+
 /**
- * A round's state as a line icon and a word, no box and no coloured dot. Open and closed stay in
- * the muted text colour; only an overdue round is tinted, because that one asks for attention.
+ * A round's state as a soft pill in a traffic-light colour with a line icon and a word. The word
+ * carries the meaning; colours keep at least 4.5:1 against their tint.
  */
 export function RoundStatusMark({ status }: { status: RoundStatus }) {
   const Icon = ICON[status];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 text-[13px] whitespace-nowrap ${
-        status === 'overdue' ? 'font-medium text-amber-800' : 'text-ink-muted'
-      }`}
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset ${TONE[status]}`}
     >
-      <Icon aria-hidden size={14} strokeWidth={1.5} className="shrink-0" />
+      <Icon aria-hidden size={13} strokeWidth={1.75} className="shrink-0" />
       {STATUS[status].label}
     </span>
   );
