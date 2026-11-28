@@ -66,9 +66,9 @@ export default async function SwitchUserPage({
       {lecturers.items.length === 0 ? (
         <EmptyNote>ไม่พบอาจารย์ที่เปิดใช้งาน เพิ่มได้ที่เมนู &quot;อาจารย์&quot;</EmptyNote>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {lecturers.items.map((lecturer) => (
-            <li key={lecturer.lecturer_id}>
+            <li key={lecturer.lecturer_id} className="min-w-0">
               <form
                 action={switchUser}
                 className={`flex items-center justify-between gap-3 rounded-xl border p-4 ${

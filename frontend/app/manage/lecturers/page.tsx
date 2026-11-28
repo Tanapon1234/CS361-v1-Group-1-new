@@ -11,7 +11,7 @@ import {
   buttonClass,
   inputClass,
   intParam,
-  linkClass,
+  rowLinkClass,
   param,
   secondaryButtonClass,
   withQuery,
@@ -100,7 +100,7 @@ export default async function LecturersPage({
                 )}
               </Td>
               <Td>
-                <Link href={`/manage/lecturers/${lecturer.lecturer_id}`} className={linkClass}>
+                <Link href={`/manage/lecturers/${lecturer.lecturer_id}`} className={rowLinkClass}>
                   จัดการ
                 </Link>
               </Td>
