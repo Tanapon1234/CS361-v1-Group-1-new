@@ -1,3 +1,13 @@
+import {
+  BadgeCheck,
+  ClipboardList,
+  Landmark,
+  PencilLine,
+  Send,
+  Undo2,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
@@ -184,23 +194,25 @@ export function EmptyNote({ children }: { children: ReactNode }) {
   );
 }
 
-/** Dot colour and word colour per sheet status; the word carries the meaning, text stays >= 4.5:1 */
-const STATUS_TONE: Record<SubmissionStatus, { dot: string; text: string }> = {
-  draft: { dot: 'bg-zinc-400', text: 'text-ink-muted' },
-  submitted: { dot: 'bg-sky-600', text: 'text-sky-800' },
-  assessing: { dot: 'bg-amber-600', text: 'text-amber-800' },
-  dept_review: { dot: 'bg-violet-600', text: 'text-violet-800' },
-  returned: { dot: 'bg-brand', text: 'text-brand' },
-  dept_approved: { dot: 'bg-emerald-600', text: 'text-emerald-800' },
-  sent_to_faculty: { dot: 'bg-emerald-700', text: 'text-emerald-900' },
+/** Icon and pill colours per sheet status, same pill shape as the round's RoundStatusMark */
+const STATUS_LOOK: Record<SubmissionStatus, { icon: LucideIcon; tone: string }> = {
+  draft: { icon: PencilLine, tone: 'bg-zinc-100 text-zinc-700 ring-zinc-500/20' },
+  submitted: { icon: Send, tone: 'bg-sky-50 text-sky-800 ring-sky-600/20' },
+  assessing: { icon: ClipboardList, tone: 'bg-amber-50 text-amber-800 ring-amber-600/25' },
+  dept_review: { icon: Users, tone: 'bg-violet-50 text-violet-800 ring-violet-600/20' },
+  returned: { icon: Undo2, tone: 'bg-red-50 text-red-700 ring-red-600/20' },
+  dept_approved: { icon: BadgeCheck, tone: 'bg-emerald-50 text-emerald-800 ring-emerald-600/20' },
+  sent_to_faculty: { icon: Landmark, tone: 'bg-emerald-50 text-emerald-900 ring-emerald-700/25' },
 };
 
-/** A sheet's status as a dot and a word, no box around it */
+/** A sheet's status as a small pill: line icon plus word, the word carries the meaning */
 export function StatusBadge({ status }: { status: SubmissionStatus }) {
-  const tone = STATUS_TONE[status];
+  const { icon: Icon, tone } = STATUS_LOOK[status];
   return (
-    <span className={`inline-flex items-center gap-1.5 text-[13px] font-medium whitespace-nowrap ${tone.text}`}>
-      <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${tone.dot}`} />
+    <span
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset ${tone}`}
+    >
+      <Icon aria-hidden size={14} strokeWidth={1.75} className="shrink-0" />
       {SUBMISSION_STATUS_LABEL[status]}
     </span>
   );

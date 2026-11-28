@@ -72,7 +72,7 @@ function DeadlineChip({ daysLeft }: { daysLeft: number | null }) {
  * Score against the minimum as a ring: brand red while short of it, green once met. The fill
  * sweeps in once on load (globals.css `.score-ring`); reduced motion shows it at rest.
  */
-function ScoreRing({ value, target }: { value: number; target: number }) {
+export function ScoreRing({ value, target }: { value: number; target: number }) {
   const r = 52;
   const c = 2 * Math.PI * r;
   const share = target > 0 ? Math.min(value / target, 1) : 1;
