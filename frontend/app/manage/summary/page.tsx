@@ -23,7 +23,7 @@ import { createSubmission, finishEvidenceUpload, startEvidenceUpload } from '@/a
 import { ActionForm } from '@/components/manage/action-form';
 import { RoundChart, RoundChartLegend } from '@/components/manage/round-chart';
 import { SummaryFilters } from '@/components/manage/summary-filters';
-import { CategoryMatrix } from '@/components/manage/category-matrix';
+import { CategoryMatrix, CategoryMatrixKey } from '@/components/manage/category-matrix';
 import { EvidenceAttach } from '@/components/manage/evidence-attach';
 import { CreditSlots, ScoreRing } from '@/components/manage/summary-parts';
 import {
@@ -47,6 +47,7 @@ import {
   categoriesOf,
   categoryChanges,
   categoryColor,
+  cutText,
   deadlineOf,
   defaultRound,
   entriesOfRound,
@@ -158,9 +159,20 @@ export default async function WorkSummaryPage({
                 <RoundChart rounds={history} selectedId={round.round_id} category={filters.category} hrefOf={hrefOf} />
                 <div className="mt-6 border-t border-line-soft pt-5">
                   <h3 className="text-sm font-semibold text-ink">แต่ละหมวดในแต่ละรอบ</h3>
-                  <p className="mt-1 mb-3 text-xs text-ink-muted">
-                    คะแนนหลังตัดเพดาน สัดส่วนในรอบ เพิ่มหรือลดจากรอบก่อน และคะแนนที่ถูกตัด ช่องที่มีสีคือหมวดที่ได้คะแนนมากที่สุดของรอบ
-                  </p>
+                  <details className="group/key mt-1 mb-3">
+                    <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-semibold text-ink-muted hover:text-ink [&::-webkit-details-marker]:hidden">
+                      วิธีอ่านตาราง
+                      <ChevronDown
+                        aria-hidden
+                        size={14}
+                        strokeWidth={1.75}
+                        className="transition-transform duration-200 group-open/key:rotate-180"
+                      />
+                    </summary>
+                    <div className="mt-2">
+                      <CategoryMatrixKey />
+                    </div>
+                  </details>
                   <CategoryMatrix
                     rounds={history}
                     selectedId={round.round_id}
@@ -386,12 +398,13 @@ function RoundVerdict({ round, previous, mayCreate }: { round: WorkRound; previo
                       </span>
                     </InsightName>
                     <InsightNote>
+                      {insights.overCap[0].cuts[0] ? cutText(insights.overCap[0].cuts[0]) : ''}
                       {insights.overCap.length > 1
-                        ? `และ${insights.overCap
+                        ? ` · และ${insights.overCap
                             .slice(1)
                             .map((c) => `${c.name} ${formatNumber(Math.round(c.lost))}`)
                             .join(', ')}`
-                        : 'ทำเพิ่มในหมวดนี้ไม่ได้คะแนนแล้ว'}
+                        : ''}
                     </InsightNote>
                   </>
                 ) : (
@@ -446,32 +459,30 @@ function RoundVerdict({ round, previous, mayCreate }: { round: WorkRound; previo
                         </span>
                       ) : null}
                     </p>
-                    <div className="col-span-2 flex items-center gap-3 sm:col-span-1">
-                      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-ink/[0.06]" aria-hidden>
+                    <div className="col-span-2 sm:col-span-1">
+                      <div className="h-1.5 overflow-hidden rounded-full bg-ink/[0.06]" aria-hidden>
                         <div
                           className="summary-meter h-full rounded-full"
                           style={{ width: `${share * 100}%`, background: categoryColor(category.code) }}
                         />
                       </div>
-                      {lost > 0 ? (
-                        <span
-                          title={category.capped_score < category.cap ? 'เกินเพดานของข้อในหมวดนี้' : 'เกินเพดานหมวด'}
-                          className="shrink-0 text-xs text-ink-muted tabular-nums"
-                        >
-                          ตัดออก {formatNumber(Math.round(lost))}
-                        </span>
-                      ) : null}
+                      {lost > 0
+                        ? category.cuts.map((cut) => (
+                            <p key={`${cut.level}-${cut.code}`} className="mt-1 text-xs text-amber-800">
+                              เกินเพดาน {formatNumber(Math.round(cut.before_cap - cut.counted))} ไม่นับ{' '}
+                              <span className="text-ink-muted">· {cutText(cut)}</span>
+                            </p>
+                          ))
+                        : null}
                     </div>
                   </li>
                 );
               })}
             </ul>
-            {sheet.categories.some((c) => c.raw_score > c.capped_score) || overallLost > 0 ? (
-              <p className="mt-2 text-xs text-ink-muted">
-                “ตัดออก” คือคะแนนที่เกินเพดานของหมวดหรือของข้อในหมวด ระบบไม่นับส่วนนี้
-                {overallLost > 0
-                  ? ` และรวมทุกหมวดเกินเพดานรวม ${formatNumber(round.overall_cap)} อีก ${formatNumber(Math.round(overallLost))} คะแนน`
-                  : ''}
+            {overallLost > 0 ? (
+              <p className="mt-2 text-xs text-amber-800">
+                รวมทุกหมวดเกินเพดานรวม {formatNumber(round.overall_cap)} อีก {formatNumber(Math.round(overallLost))} คะแนน
+                ส่วนนี้ไม่นับ
               </p>
             ) : null}
           </div>

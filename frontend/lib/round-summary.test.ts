@@ -166,6 +166,7 @@ test('insights name the heaviest category, the cuts and the biggest move', async
         cap: 900,
         raw_score: raw,
         capped_score: capped,
+        cuts: [],
       })),
     },
   });

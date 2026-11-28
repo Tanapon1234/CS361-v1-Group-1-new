@@ -1,4 +1,11 @@
-import type { LecturerWork, SubmissionStatus, WorkEntry, WorkPublication, WorkRound } from '@/types/backend';
+import type {
+  LecturerWork,
+  SubmissionStatus,
+  WorkEntry,
+  WorkPublication,
+  WorkRound,
+  WorkRoundCut,
+} from '@/types/backend';
 
 /** ผลที่อนุมัติแล้ว: the sheet's score no longer changes */
 const FINAL = new Set<SubmissionStatus>(['dept_approved', 'sent_to_faculty']);
@@ -143,7 +150,7 @@ export interface RoundInsights {
   /** The category that gave the most capped points, and its share of the capped categories */
   top?: { code: string; name: string; share: number };
   /** Categories whose raw score was cut by a cap, most cut first */
-  overCap: { code: string; name: string; lost: number }[];
+  overCap: { code: string; name: string; lost: number; cuts: WorkRoundCut[] }[];
   /** The category whose capped score moved most since the previous round with a sheet */
   biggestMove?: { code: string; name: string; diff: number; from: string };
 }
@@ -165,11 +172,18 @@ export function insightsOf(round: WorkRound, previous?: WorkRound): RoundInsight
         : undefined,
     overCap: categories
       .filter((c) => c.raw_score > c.capped_score)
-      .map((c) => ({ code: c.code, name: c.name_th, lost: c.raw_score - c.capped_score }))
+      .map((c) => ({ code: c.code, name: c.name_th, lost: c.raw_score - c.capped_score, cuts: c.cuts ?? [] }))
       .sort((a, b) => b.lost - a.lost),
     biggestMove:
       moves.length > 0 && previous
         ? { code: moves[0][0], name: nameOf(moves[0][0]), diff: moves[0][1], from: roundLabel(previous) }
         : undefined,
   };
+}
+
+/** One cap that cut points, in words: "ข้อ 1.4 ซีเนียร์โปรเจก เพดาน 200 ทำได้ 1,020" */
+export function cutText(cut: WorkRoundCut): string {
+  const n = (value: number) => Math.round(value).toLocaleString('th-TH');
+  const where = cut.level === 'section' ? `ข้อ ${cut.code} ${cut.name_th}` : `ทั้งหมวด`;
+  return `${where} เพดาน ${n(cut.cap)} ทำได้ ${n(cut.before_cap)}`;
 }

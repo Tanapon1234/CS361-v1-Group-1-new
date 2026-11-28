@@ -2,6 +2,7 @@
 and category, grouped by academic year then category."""
 
 from datetime import date, datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import Field
@@ -76,12 +77,27 @@ class WorkYearGroup(ResponseDTO):
     total_score: Number = Field(description="Sum of every entry's score in this year")
 
 
+class WorkRoundCut(ResponseDTO):
+    """Where points were cut: a rubric section over its own cap, or the category over its cap."""
+
+    level: Literal["section", "category"]
+    code: str
+    name_th: str
+    cap: Number
+    before_cap: Number = Field(description="What it added up to before this cap")
+    counted: Number = Field(description="What it counts for after this cap")
+
+
 class WorkRoundCategory(ResponseDTO):
     code: str
     name_th: str
     cap: Number
-    raw_score: Number = Field(description="Sum of the entries before the category cap")
+    raw_score: Number = Field(description="Sum of the entries before any cap")
     capped_score: Number
+    cuts: list[WorkRoundCut] = Field(
+        default_factory=list,
+        description="Each cap that cut points in this category, section caps first",
+    )
 
 
 class WorkRoundSubmission(ResponseDTO):

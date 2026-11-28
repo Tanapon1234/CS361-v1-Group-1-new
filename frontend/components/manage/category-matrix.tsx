@@ -1,7 +1,7 @@
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
 
 import { formatNumber } from '@/lib/backend/labels';
-import { categoryColor, categoryChanges, roundLabel } from '@/lib/round-summary';
+import { categoryChanges, categoryColor, cutText, roundLabel } from '@/lib/round-summary';
 import type { WorkRound } from '@/types/backend';
 
 const whole = (value: number) => formatNumber(Math.round(value));
@@ -153,7 +153,11 @@ export function CategoryMatrix({
                         </span>
                         <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] tabular-nums">
                           <Change diff={changesOf.get(round.round_id)?.get(code)} />
-                          {lost > 0 ? <span className="text-amber-800">ตัด {whole(lost)}</span> : null}
+                          {lost > 0 && cell ? (
+                            <span className="text-amber-800" title={cell.cuts.map(cutText).join('\n')}>
+                              เกินเพดาน {whole(lost)}
+                            </span>
+                          ) : null}
                         </p>
                       </div>
                     ) : (
@@ -198,6 +202,59 @@ export function CategoryMatrix({
           ) : null}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+/** How to read one cell of the table, drawn as a sample cell with each part named */
+export function CategoryMatrixKey() {
+  return (
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl bg-surface-alt px-4 py-3 text-xs text-ink-muted">
+      <div aria-hidden className="w-40 shrink-0 rounded-lg bg-surface px-2 py-1.5 ring-1 ring-line">
+        <p className="flex items-baseline justify-between gap-2 tabular-nums">
+          <span className="text-sm text-ink">333</span>
+          <span className="text-[11px]">24%</span>
+        </p>
+        <span className="mt-1 block h-1 overflow-hidden rounded-full bg-ink/[0.06]">
+          <span className="block h-full w-[37%] rounded-full bg-ink/60" />
+        </span>
+        <p className="mt-1 flex gap-2 text-[11px] tabular-nums">
+          <span className="inline-flex items-center gap-0.5">
+            <ArrowUpRight size={12} strokeWidth={2} />
+            133
+          </span>
+          <span className="text-amber-800">เกินเพดาน 820</span>
+        </p>
+      </div>
+      <dl className="grid min-w-0 flex-1 gap-x-6 gap-y-1 sm:grid-cols-2">
+        <div className="flex gap-1.5">
+          <dt className="font-semibold text-ink tabular-nums">333</dt>
+          <dd>คะแนนที่นับจริงของหมวดในรอบนั้น</dd>
+        </div>
+        <div className="flex gap-1.5">
+          <dt className="font-semibold text-ink tabular-nums">24%</dt>
+          <dd>สัดส่วนของหมวดนี้ในคะแนนทั้งรอบ</dd>
+        </div>
+        <div className="flex gap-1.5">
+          <dt className="font-semibold text-ink">แถบ</dt>
+          <dd>คะแนนที่นับ เทียบเพดานของหมวด</dd>
+        </div>
+        <div className="flex gap-1.5">
+          <dt className="inline-flex items-center font-semibold text-ink tabular-nums">
+            <ArrowUpRight aria-hidden size={12} strokeWidth={2} />
+            133
+          </dt>
+          <dd>เพิ่มหรือลดจากรอบก่อน</dd>
+        </div>
+        <div className="flex gap-1.5 sm:col-span-2">
+          <dt className="font-semibold text-amber-800">เกินเพดาน 820</dt>
+          <dd>ทำได้เกินเพดานของหมวดหรือของข้อในหมวด ส่วนนี้ไม่นับ ชี้ที่ตัวเลขเพื่อดูว่าเกินที่ข้อไหน</dd>
+        </div>
+        <div className="flex items-center gap-1.5 sm:col-span-2">
+          <dt aria-hidden className="size-3 rounded bg-[#3c6e8f]/15 ring-1 ring-[#3c6e8f]/30" />
+          <dd>ช่องที่มีสีอ่อน คือหมวดที่ได้คะแนนมากที่สุดของรอบนั้น</dd>
+        </div>
+      </dl>
     </div>
   );
 }

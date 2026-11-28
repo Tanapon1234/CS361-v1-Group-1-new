@@ -528,13 +528,27 @@ export interface WorkYearGroup {
   total_score: number;
 }
 
+/** Where points were cut: a rubric section over its own cap, or the category over its cap */
+export interface WorkRoundCut {
+  level: 'section' | 'category';
+  code: string;
+  name_th: string;
+  cap: number;
+  /** What it added up to before this cap */
+  before_cap: number;
+  /** What it counts for after this cap */
+  counted: number;
+}
+
 export interface WorkRoundCategory {
   code: string;
   name_th: string;
   cap: number;
-  /** Sum of the entries before the category cap */
+  /** Sum of the entries before any cap */
   raw_score: number;
   capped_score: number;
+  /** Each cap that cut points in this category, section caps first */
+  cuts: WorkRoundCut[];
 }
 
 /** The lecturer's sheet in a round, scored like /submissions/{id}/summary */

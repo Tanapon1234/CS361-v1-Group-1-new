@@ -393,3 +393,36 @@ def test_rounds_follow_the_year_range_but_not_the_category(
 
     assert [(r.round_id, r.submission) for r in rounds] == [(3, None)]
     work_dao.list_rounds.assert_called_once_with(LECTURER_ID)
+
+
+def test_cuts_say_which_cap_took_the_points(
+    service: LecturerWorkService, work_dao: MagicMock, score_keeper: MagicMock
+) -> None:
+    lectures = RubricSection(id=11, category_id=1, code="1.1", name_th="วิชาบรรยาย", sort_order=1)
+    projects = RubricSection(
+        id=14, category_id=1, code="1.4", name_th="ซีเนียร์โปรเจก", sort_order=2, cap=Decimal(200)
+    )
+    score_keeper.rubric_of_round.return_value = Rubric(
+        version=RUBRIC.version,
+        categories=[TEACHING],
+        sections=[lectures, projects],
+        items={},
+    )
+    # 1.1: 800 counted in full; 1.4: 1020 cut to 200; category: 1000 cut to its cap of 900
+    score_keeper.totals.return_value = Totals(
+        raw_total=Decimal(1820),
+        capped_total=Decimal(900),
+        teaching_credits=Decimal(6),
+        categories={1: (Decimal(1820), Decimal(900))},
+        sections={11: (Decimal(800), Decimal(800)), 14: (Decimal(1020), Decimal(200))},
+    )
+    work_dao.list_rounds.return_value = [(evaluation_round(3, 2568), sheet(3))]
+
+    (only,) = service.get_work(LECTURER_ID, VIEWER, LecturerWorkQuery()).rounds
+
+    assert only.submission is not None
+    cuts = only.submission.categories[0].cuts
+    assert [(c.level, c.code, c.cap, c.before_cap, c.counted) for c in cuts] == [
+        ("section", "1.4", Decimal(200), Decimal(1020), Decimal(200)),
+        ("category", "1", Decimal(900), Decimal(1000), Decimal(900)),
+    ]

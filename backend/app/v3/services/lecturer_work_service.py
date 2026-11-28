@@ -15,6 +15,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from app.core.exceptions import ForbiddenError, NotFoundError
+from app.v2.models.rubric import RubricCategory
 from app.v2.models.submission import EvaluationRound, Submission
 from app.v3.daos.lecturer_dao import LecturerDAO
 from app.v3.daos.lecturer_work_dao import LecturerWorkDAO, WorkEntryRow
@@ -27,12 +28,14 @@ from app.v3.dtos.lecturer_work_dto import (
     WorkPublicationResponse,
     WorkRound,
     WorkRoundCategory,
+    WorkRoundCut,
     WorkRoundSubmission,
     WorkYearGroup,
 )
 from app.v3.security import Actor
 from app.v3.services.access import signer_departments
-from app.v3.services.score_keeper import ScoreKeeper
+from app.v3.services.score_keeper import Rubric, ScoreKeeper
+from app.v3.services.scoring import Totals
 
 BUDDHIST_ERA_OFFSET = 543
 PUBLICATION_CATEGORY_CODE = "2"
@@ -156,6 +159,7 @@ class LecturerWorkService:
                         cap=category.cap,
                         raw_score=totals.categories.get(category.id, (ZERO, ZERO))[0],
                         capped_score=totals.categories.get(category.id, (ZERO, ZERO))[1],
+                        cuts=_cuts(category, rubric, totals),
                     )
                     for category in rubric.categories
                 ],
@@ -216,6 +220,62 @@ class LecturerWorkService:
             )
             for year in sorted(all_years, reverse=True)
         ]
+
+
+def _cuts(category: RubricCategory, rubric: Rubric, totals: Totals) -> list[WorkRoundCut]:
+    """Each cap in this category that cut points. A section's own cut is what its entries and
+    its (already capped) child sections added up to, minus what it counts for; the category's
+    cut is what its top sections counted for, minus the category's capped score."""
+    sections = [
+        s for s in rubric.sections if s.category_id == category.id and s.id in totals.sections
+    ]
+    ids = {s.id for s in sections}
+    cuts: list[WorkRoundCut] = []
+    for section in sections:
+        if section.cap is None:
+            continue
+        raw, counted = totals.sections[section.id]
+        children_cut = sum(
+            (
+                totals.sections[c.id][0] - totals.sections[c.id][1]
+                for c in sections
+                if c.parent_id == section.id
+            ),
+            ZERO,
+        )
+        before = raw - children_cut
+        if before > counted:
+            cuts.append(
+                WorkRoundCut(
+                    level="section",
+                    code=section.code,
+                    name_th=section.name_th,
+                    cap=section.cap,
+                    before_cap=before,
+                    counted=counted,
+                )
+            )
+    top = sum(
+        (
+            totals.sections[s.id][1]
+            for s in sections
+            if s.parent_id is None or s.parent_id not in ids
+        ),
+        ZERO,
+    )
+    counted = totals.categories.get(category.id, (ZERO, ZERO))[1]
+    if top > counted:
+        cuts.append(
+            WorkRoundCut(
+                level="category",
+                code=category.code,
+                name_th=category.name_th,
+                cap=category.cap,
+                before_cap=top,
+                counted=counted,
+            )
+        )
+    return cuts
 
 
 def _entry(row: WorkEntryRow, evidence_count: int) -> WorkEntryResponse:
