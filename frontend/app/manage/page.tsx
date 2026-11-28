@@ -1,10 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
-import { NextTaskPanel, pickNextTask } from '@/components/manage/next-task';
 import { Notice, PageHeader, Section, buttonClass, linkClass } from '@/components/manage/ui';
 import { CategoryLegend, YearStackedChart } from '@/components/manage/work-charts';
-import { RoundSheetList } from '@/components/manage/round-sheet-list';
+import { RoundOverview } from '@/components/manage/round-overview';
 import { canCreateSubmission } from '@/lib/auth/permissions';
 import { getLecturerWork, getMe, listRoundsWithState, listSubmissions, settle } from '@/lib/backend/api';
 import { currentLecturerId } from '@/lib/backend/client';
@@ -39,8 +38,6 @@ export default async function ManageHomePage() {
   ]);
   const summary = work.data ? summarizeWork(work.data) : null;
   const mayCreate = canCreateSubmission(me);
-  const task = pickNextTask(rounds, mine.items);
-  const otherRounds = rounds.filter(({ round }) => round.id !== task?.entry.round.id);
   // Nothing to say for an ordinary lecturer: no position and only their own signing role
   const showPositions = me.positions.length > 0;
   const signsBeyondOwn = me.signer_roles.some((role) => role !== 'performer');
@@ -52,18 +49,17 @@ export default async function ManageHomePage() {
         description={[me.lecturer.name_th, me.lecturer.rank].filter(Boolean).join(' · ')}
       />
 
-      {task ? <NextTaskPanel task={task} mayCreate={mayCreate} /> : null}
-
-      <Section
-        title="รอบประเมินอื่น"
+      <RoundOverview
+        rounds={rounds}
+        mine={mine.items}
+        mayCreate={mayCreate}
+        title="รอบประเมิน"
         actions={
           <Link href="/manage/submissions" className={`${linkClass} text-sm`}>
             ใบภาระงานทั้งหมด
           </Link>
         }
-      >
-        <RoundSheetList rounds={otherRounds} mine={mine.items} mayCreate={mayCreate} />
-      </Section>
+      />
 
       {summary && summary.years.length > 0 ? (
         <Section

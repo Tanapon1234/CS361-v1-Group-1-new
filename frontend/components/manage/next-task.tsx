@@ -163,7 +163,29 @@ const LABEL: Record<NextTask['kind'], string> = {
   waiting: 'ใบล่าสุดของฉัน',
 };
 
-export async function NextTaskPanel({ task, mayCreate }: { task: NextTask; mayCreate: boolean }) {
+/**
+ * What the panel says about any round in the overview's slides: the lead round uses the task
+ * picked for it; for the others, a sheet I can still edit is "continue", any other sheet is
+ * "waiting", and no sheet is "start".
+ */
+export function taskForRound(entry: RoundWithState, mine: Submission[], lead: NextTask | null): NextTask {
+  if (lead && lead.entry.round.id === entry.round.id) return lead;
+  const submission = mine.find((s) => s.round_id === entry.round.id);
+  if (!submission) return { kind: 'start', entry };
+  const editable = (submission.status === 'draft' || submission.status === 'returned') && entry.state !== 'closed';
+  return { kind: editable ? 'continue' : 'waiting', entry, submission };
+}
+
+export async function NextTaskPanel({
+  task,
+  mayCreate,
+  lead = true,
+}: {
+  task: NextTask;
+  mayCreate: boolean;
+  /** False on the other rounds' slides: the label then names the round's overview, not a task */
+  lead?: boolean;
+}) {
   const { round, daysLeft } = task.entry;
   const [summary, detail, form] =
     task.kind === 'start'
@@ -179,14 +201,16 @@ export async function NextTaskPanel({ task, mayCreate }: { task: NextTask; mayCr
 
   return (
     <section
-      aria-labelledby="next-task-title"
+      aria-labelledby={`next-task-title-${round.id}`}
       className="rounded-2xl border border-line bg-surface p-5 shadow-[0_1px_2px_rgb(35_31_32/0.04)] sm:p-7"
     >
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <p className={`text-sm font-medium ${task.kind === 'waiting' ? 'text-ink-muted' : 'text-brand'}`}>{LABEL[task.kind]}</p>
+        <p className={`text-sm font-medium ${!lead || task.kind === 'waiting' ? 'text-ink-muted' : 'text-brand'}`}>
+          {lead ? LABEL[task.kind] : 'ภาพรวมรอบ'}
+        </p>
         {task.kind === 'waiting' ? null : <DeadlineChip daysLeft={daysLeft} />}
       </div>
-      <h2 id="next-task-title" className="mt-1 text-xl font-semibold text-ink sm:text-2xl">
+      <h2 id={`next-task-title-${round.id}`} className="mt-1 text-xl font-semibold text-ink sm:text-2xl">
         {round.name_th}
       </h2>
 
@@ -242,14 +266,14 @@ export async function NextTaskPanel({ task, mayCreate }: { task: NextTask; mayCr
       <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-line-soft pt-5">
         {task.kind === 'start' ? (
           mayCreate ? (
-            <ActionForm inline large action={createSubmission} submitLabel="เริ่มกรอกภาระงาน">
+            <ActionForm inline large variant={lead ? 'primary' : 'secondary'} action={createSubmission} submitLabel="เริ่มกรอกภาระงาน">
               <input type="hidden" name="round_id" value={round.id} />
             </ActionForm>
           ) : null
         ) : (
           <Link
             href={`/manage/submissions/${task.submission.id}`}
-            className={`${task.kind === 'continue' ? buttonClass : secondaryButtonClass} w-full gap-2 px-5 sm:w-auto`}
+            className={`${task.kind === 'continue' && lead ? buttonClass : secondaryButtonClass} w-full gap-2 px-5 sm:w-auto`}
           >
             {task.kind === 'waiting' ? 'เปิดใบ' : returned ? 'แก้ไขใบที่ถูกตีกลับ' : 'กรอกต่อ'}
             <ArrowRight aria-hidden size={16} strokeWidth={1.75} />

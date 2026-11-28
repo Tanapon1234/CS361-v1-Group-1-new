@@ -193,6 +193,17 @@ body {
   animation: status-live 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
 
+/* ป้าย "กำลังดูอยู่ด้านบน" ในแถวรอบที่แผงด้านบนกำลังแสดง: เลื่อนเข้าจากซ้ายเล็กน้อย */
+@keyframes focus-mark-in {
+  from {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+}
+.focus-mark {
+  animation: focus-mark-in 220ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
 /* หน้าหลังไม่เลื่อนตามตอนเปิดลิ้นชัก */
 html:has(.manage-drawer[open]) {
   overflow: hidden;

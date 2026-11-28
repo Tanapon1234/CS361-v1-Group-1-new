@@ -3,6 +3,7 @@ import Link from 'next/link';
 
 import { createSubmission } from '@/app/manage/actions/workload';
 import { ActionForm } from '@/components/manage/action-form';
+import { FocusMark, FocusRow, FocusTitle } from '@/components/manage/round-focus';
 import { RoundStatusMark } from '@/components/manage/round-status';
 import type { RoundStatus } from '@/components/manage/round-status';
 import { EmptyNote, buttonClass, linkClass, secondaryButtonClass } from '@/components/manage/ui';
@@ -207,15 +208,19 @@ export function RoundSheetList({
         const submission = mineByRound.get(round.id);
         const needsAction = submission?.status === 'draft' || submission?.status === 'returned';
         return (
-          <li
+          <FocusRow
             key={round.id}
+            roundId={round.id}
             style={{ ['--i' as string]: index }}
             className="round-row grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-x-6 gap-y-4 py-5 md:grid-cols-[minmax(0,1.5fr)_10rem_minmax(0,1.2fr)_8.5rem] md:items-center md:gap-x-8"
           >
             <div className="col-span-2 min-w-0 space-y-1 md:col-span-1">
-              <h3 className="text-base font-semibold text-ink">{round.name_th}</h3>
+              <h3 className="text-base font-semibold text-ink">
+                <FocusTitle roundId={round.id}>{round.name_th}</FocusTitle>
+              </h3>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 <RoundStatusMark status={state} live />
+                <FocusMark roundId={round.id} />
                 <Link
                   href={`/manage/rounds/${round.id}/criteria`}
                   className={`${linkClass} inline-flex items-center gap-1.5 text-[13px] font-medium`}
@@ -246,7 +251,7 @@ export function RoundSheetList({
                 </ActionForm>
               ) : null}
             </div>
-          </li>
+          </FocusRow>
         );
       })}
     </ul>
