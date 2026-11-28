@@ -9,14 +9,14 @@ const STATUS: Record<
     label: 'เปิดรับ',
     hint: '',
     text: 'text-emerald-800',
-    dot: 'bg-emerald-600 shadow-[0_0_0_3px_rgb(5_150_105/0.18)]',
+    dot: 'bg-emerald-600',
     rail: 'border-l-emerald-700',
   },
   overdue: {
     label: 'เลยกำหนดส่ง',
     hint: 'หมดเวลาส่งแล้ว มอบหมายไม่ได้',
     text: 'text-amber-800',
-    dot: 'bg-amber-600 shadow-[0_0_0_3px_rgb(217_119_6/0.18)]',
+    dot: 'bg-amber-600',
     rail: 'border-l-amber-600',
   },
   closed: {
@@ -41,8 +41,8 @@ export const roundStatusRail = (status: RoundStatus) => `border-l-4 ${STATUS[sta
 export function RoundStatusMark({ status }: { status: RoundStatus }) {
   const { label, text, dot } = STATUS[status];
   return (
-    <span className={`inline-flex items-center gap-2 text-sm font-medium whitespace-nowrap ${text}`}>
-      <span aria-hidden className={`size-2 shrink-0 rounded-full ${dot}`} />
+    <span className={`inline-flex items-center gap-1.5 text-[13px] font-medium whitespace-nowrap ${text}`}>
+      <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${dot}`} />
       {label}
     </span>
   );

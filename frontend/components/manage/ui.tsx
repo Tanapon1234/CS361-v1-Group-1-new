@@ -180,18 +180,26 @@ export function EmptyNote({ children }: { children: ReactNode }) {
   );
 }
 
-const STATUS_TONE: Record<SubmissionStatus, string> = {
-  draft: 'bg-surface-alt text-ink-muted border-line',
-  submitted: 'bg-sky-50 text-sky-800 border-sky-200',
-  assessing: 'bg-amber-50 text-amber-800 border-amber-200',
-  dept_review: 'bg-violet-50 text-violet-800 border-violet-200',
-  returned: 'bg-brand-soft text-brand border-brand/30',
-  dept_approved: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-  sent_to_faculty: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+/** Dot colour and word colour per sheet status; the word carries the meaning, text stays >= 4.5:1 */
+const STATUS_TONE: Record<SubmissionStatus, { dot: string; text: string }> = {
+  draft: { dot: 'bg-zinc-400', text: 'text-ink-muted' },
+  submitted: { dot: 'bg-sky-600', text: 'text-sky-800' },
+  assessing: { dot: 'bg-amber-600', text: 'text-amber-800' },
+  dept_review: { dot: 'bg-violet-600', text: 'text-violet-800' },
+  returned: { dot: 'bg-brand', text: 'text-brand' },
+  dept_approved: { dot: 'bg-emerald-600', text: 'text-emerald-800' },
+  sent_to_faculty: { dot: 'bg-emerald-700', text: 'text-emerald-900' },
 };
 
+/** A sheet's status as a dot and a word, no box around it */
 export function StatusBadge({ status }: { status: SubmissionStatus }) {
-  return <Badge className={STATUS_TONE[status]}>{SUBMISSION_STATUS_LABEL[status]}</Badge>;
+  const tone = STATUS_TONE[status];
+  return (
+    <span className={`inline-flex items-center gap-1.5 text-[13px] font-medium whitespace-nowrap ${tone.text}`}>
+      <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${tone.dot}`} />
+      {SUBMISSION_STATUS_LABEL[status]}
+    </span>
+  );
 }
 
 export function Badge({ children, className = '' }: { children: ReactNode; className?: string }) {

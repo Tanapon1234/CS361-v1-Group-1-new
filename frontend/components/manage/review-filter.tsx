@@ -39,7 +39,7 @@ export function ReviewFilterTabs({
   assignments: MyReviewAssignment[];
 }) {
   return (
-    <nav aria-label="กรองตามสถานะ" className="mb-4 flex flex-wrap gap-2">
+    <nav aria-label="กรองตามสถานะ" className="mb-6 flex gap-1 overflow-x-auto border-b border-line">
       {FILTERS.map((filter) => {
         const count = assignments.filter(filter.match).length;
         const current = filter.key === active;
@@ -48,12 +48,12 @@ export function ReviewFilterTabs({
             key={filter.key}
             href={filter.key === 'waiting' ? '/manage/review' : `/manage/review?status=${filter.key}`}
             aria-current={current ? 'page' : undefined}
-            className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-3.5 text-sm font-medium ${
-              current ? 'border-brand bg-brand text-white' : 'border-line bg-surface text-ink hover:bg-surface-alt'
+            className={`-mb-px inline-flex min-h-11 items-center gap-1.5 border-b-2 px-3 text-sm whitespace-nowrap transition-colors ${
+              current ? 'border-brand font-medium text-ink' : 'border-transparent text-ink-muted hover:text-ink'
             }`}
           >
             {filter.label}
-            <span className={current ? 'text-white/80' : 'text-ink-muted'}>{count}</span>
+            <span className="text-xs text-ink-muted tabular-nums">{count}</span>
           </Link>
         );
       })}
