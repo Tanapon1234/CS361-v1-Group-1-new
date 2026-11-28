@@ -15,7 +15,7 @@ export function RoundsRubricTabs({ current }: { current: 'rounds' | 'rubrics' })
           aria-current={tab.key === current ? 'page' : undefined}
           className={
             tab.key === current
-              ? '-mb-px border-b-2 border-brand px-4 py-2.5 text-sm font-bold text-brand'
+              ? '-mb-px border-b-2 border-brand px-4 py-2.5 text-sm font-semibold text-brand'
               : '-mb-px border-b-2 border-transparent px-4 py-2.5 text-sm font-medium text-ink-muted hover:text-brand'
           }
         >

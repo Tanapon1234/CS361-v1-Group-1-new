@@ -244,7 +244,7 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
         const frozen = totals?.categories.find((c) => c.category_id === category.id)?.capped_score;
         const pendingInCategory = entriesInCategory.filter((entry) => !entry.confirmed_by_owner).length;
         return (
-          <details key={category.id} className="group rounded-lg border border-line bg-surface">
+          <details key={category.id} className="group border-b border-line">
             <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3">
               <span aria-hidden className="text-ink-muted transition-transform group-open:rotate-90">▸</span>
               <span className="min-w-0 flex-1 basis-48">
@@ -262,7 +262,7 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
                 </span>
               </span>
               <span className="text-right">
-                <span className="block text-lg font-bold tabular-nums text-ink">
+                <span className="block text-lg font-semibold tabular-nums text-ink">
                   {formatScore(score?.capped_score ?? 0)}
                   <span className="text-sm font-normal text-ink-muted"> / {formatNumber(category.cap)}</span>
                 </span>
@@ -358,7 +358,7 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
                           {entry.note ? <p className="mt-1 text-xs text-ink-muted">หมายเหตุ: {entry.note}</p> : null}
                         </div>
                         <div className="text-right">
-                          <p className="text-lg font-bold text-ink">{formatScore(entry.score)}</p>
+                          <p className="text-lg font-semibold text-ink">{formatScore(entry.score)}</p>
                           <p className="text-xs text-ink-muted">
                             {entry.weight_applied !== null
                               ? `น้ำหนัก ${formatNumber(entry.weight_applied)}`

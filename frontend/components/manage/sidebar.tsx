@@ -118,7 +118,7 @@ export function ManageSidebar({ access }: { access: SidebarAccess }) {
         {groups.map((group) => (
           <div key={group.title || 'home'}>
             {group.title ? (
-              <p className="hidden px-3 pb-1 text-xs font-bold tracking-wide text-ink-muted uppercase lg:block">
+              <p className="hidden px-3 pb-1 text-xs font-semibold tracking-wide text-ink-muted uppercase lg:block">
                 {group.title}
               </p>
             ) : null}
@@ -130,7 +130,7 @@ export function ManageSidebar({ access }: { access: SidebarAccess }) {
                     aria-current={isActive(item) ? 'page' : undefined}
                     className={
                       isActive(item)
-                        ? 'block rounded-lg bg-brand-soft px-3 py-2 text-sm font-bold whitespace-nowrap text-brand'
+                        ? 'block rounded-lg bg-brand-soft px-3 py-2 text-sm font-semibold whitespace-nowrap text-brand'
                         : 'block rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap text-ink-muted transition-colors hover:bg-brand-soft hover:text-brand'
                     }
                   >

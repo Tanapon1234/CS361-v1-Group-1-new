@@ -50,15 +50,15 @@ export default async function WorkSummaryPage({
               ['จำนวนรายการ', formatNumber(year.entryCount)],
               ['ผลงานตีพิมพ์', formatNumber(year.publications.length)],
             ].map(([label, value]) => (
-              <div key={label} className="rounded-xl border border-line bg-surface px-4 py-3">
+              <div key={label} className="border-l-2 border-line py-0.5 pl-4">
                 <dt className="text-[13px] text-ink-muted">{label}</dt>
-                <dd className="mt-0.5 text-2xl font-bold text-ink">{value}</dd>
+                <dd className="mt-0.5 text-2xl font-semibold text-ink">{value}</dd>
               </div>
             ))}
           </dl>
 
           <Section title="คะแนนรายปี" description="แต่ละแท่งคือคะแนนรวมของปี แบ่งสีตามหมวด กดปีเพื่อดูรายละเอียด">
-            <div className="space-y-4 rounded-2xl border border-line bg-surface p-5">
+            <div className="space-y-4">
               <YearStackedChart summary={summary} selected={year.year} />
               <CategoryLegend summary={summary} years={summary.years} />
               <nav aria-label="เลือกปีการศึกษา" className="flex flex-wrap gap-2 border-t border-line-soft pt-4">
@@ -82,7 +82,7 @@ export default async function WorkSummaryPage({
             {year.categories.length === 0 ? (
               <EmptyNote>ปีนี้ยังไม่มีรายการภาระงานที่ส่งแล้ว</EmptyNote>
             ) : (
-              <div className="rounded-2xl border border-line bg-surface p-5">
+              <div className="">
                 <CategoryBars summary={summary} year={year} />
               </div>
             )}
@@ -92,7 +92,7 @@ export default async function WorkSummaryPage({
             <Section title="รายการในแต่ละหมวด" description="กดชื่อหมวดเพื่อดูรายการ">
               <div className="space-y-3">
                 {year.categories.map((category) => (
-                  <details key={category.code} className="group rounded-xl border border-line bg-surface">
+                  <details key={category.code} className="group border-b border-line">
                     <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 px-4 py-3">
                       <span className="flex items-center gap-2 font-semibold text-ink">
                         <span
@@ -134,7 +134,7 @@ export default async function WorkSummaryPage({
 
           {year.publications.length > 0 ? (
             <Section title={`ผลงานตีพิมพ์ ปี ${year.year}`}>
-              <ul className="divide-y divide-line-soft rounded-xl border border-line bg-surface">
+              <ul className="divide-y divide-line-soft border-y border-line">
                 {year.publications.map((publication) => (
                   <li key={publication.publication_id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 px-4 py-3 text-sm">
                     <div className="min-w-0">

@@ -74,7 +74,7 @@ function Tile({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="rounded-xl border border-line-soft bg-surface px-3 py-2">
       <p className="text-xs text-ink-muted">{label}</p>
-      <p className="text-lg font-bold text-ink tabular-nums">{children}</p>
+      <p className="text-lg font-semibold text-ink tabular-nums">{children}</p>
     </div>
   );
 }
@@ -106,11 +106,11 @@ export function RoundSheetList({
         return (
           <li
             key={round.id}
-            className={`overflow-hidden rounded-2xl border border-line bg-surface shadow-sm ${roundStatusRail(state)}`}
+            className={`overflow-hidden rounded-2xl border border-line bg-surface ${roundStatusRail(state)}`}
           >
             <div className="px-5 pt-5 pb-4">
               <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
-                <h3 className="text-base font-bold text-ink">{round.name_th}</h3>
+                <h3 className="text-base font-semibold text-ink">{round.name_th}</h3>
                 <RoundStatusMark status={state} />
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px] text-ink-muted">

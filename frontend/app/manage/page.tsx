@@ -92,7 +92,7 @@ export default async function ManageHomePage() {
             </Link>
           }
         >
-          <div className="space-y-4 rounded-2xl border border-line bg-surface p-5">
+          <div className="space-y-4">
             <YearStackedChart summary={summary} />
             <CategoryLegend summary={summary} years={summary.years.slice(-8)} />
           </div>
