@@ -116,7 +116,7 @@ export function ScheduleFields({ schedule = [] }: { schedule?: ScheduleSlot[] })
                 </select>
                 <input
                   maxLength={100}
-                  placeholder="ห้อง เช่น LC5-S204"
+                  placeholder="ห้อง (เว้นว่างได้)"
                   aria-label={`ห้องเรียน (เวลาเรียนที่ ${index + 1})`}
                   value={row.room}
                   onChange={(event) => change(row.key, { room: event.target.value })}
