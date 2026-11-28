@@ -151,13 +151,16 @@ export function CategoryMatrix({
                             }}
                           />
                         </span>
-                        <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[11px] tabular-nums">
+                        {lost > 0 ? (
+                          <p
+                            className="mt-1 text-[11px] leading-snug text-amber-800 tabular-nums"
+                            title={cell.cuts.map(cutText).join('\n')}
+                          >
+                            ทำได้ {whole(cell.raw_score)} · ตัด {whole(lost)}
+                          </p>
+                        ) : null}
+                        <p className="mt-0.5 text-[11px] tabular-nums">
                           <Change diff={changesOf.get(round.round_id)?.get(code)} />
-                          {lost > 0 && cell ? (
-                            <span className="text-amber-800" title={cell.cuts.map(cutText).join('\n')}>
-                              เกินเพดาน {whole(lost)}
-                            </span>
-                          ) : null}
                         </p>
                       </div>
                     ) : (
@@ -218,12 +221,10 @@ export function CategoryMatrixKey() {
         <span className="mt-1 block h-1 overflow-hidden rounded-full bg-ink/[0.06]">
           <span className="block h-full w-[37%] rounded-full bg-ink/60" />
         </span>
-        <p className="mt-1 flex gap-2 text-[11px] tabular-nums">
-          <span className="inline-flex items-center gap-0.5">
-            <ArrowUpRight size={12} strokeWidth={2} />
-            133
-          </span>
-          <span className="text-amber-800">เกินเพดาน 820</span>
+        <p className="mt-1 text-[11px] text-amber-800 tabular-nums">ทำได้ 1,153 · ตัด 820</p>
+        <p className="mt-0.5 inline-flex items-center gap-0.5 text-[11px] tabular-nums">
+          <ArrowUpRight size={12} strokeWidth={2} />
+          133
         </p>
       </div>
       <dl className="grid min-w-0 flex-1 gap-x-6 gap-y-1 sm:grid-cols-2">
@@ -247,8 +248,11 @@ export function CategoryMatrixKey() {
           <dd>เพิ่มหรือลดจากรอบก่อน</dd>
         </div>
         <div className="flex gap-1.5 sm:col-span-2">
-          <dt className="font-semibold text-amber-800">เกินเพดาน 820</dt>
-          <dd>ทำได้เกินเพดานของหมวดหรือของข้อในหมวด ส่วนนี้ไม่นับ ชี้ที่ตัวเลขเพื่อดูว่าเกินที่ข้อไหน</dd>
+          <dt className="font-semibold text-amber-800">ทำได้ 1,153 · ตัด 820</dt>
+          <dd>
+            ทำได้ทั้งหมดเท่าไร และถูกตัดไปเท่าไรเพราะเกินเพดานของหมวดหรือของข้อในหมวด ตัวเลขใหญ่ (333) คือส่วนที่นับ
+            ชี้ที่บรรทัดนี้เพื่อดูว่าเกินที่ข้อไหน
+          </dd>
         </div>
         <div className="flex items-center gap-1.5 sm:col-span-2">
           <dt aria-hidden className="size-3 rounded bg-[#3c6e8f]/15 ring-1 ring-[#3c6e8f]/30" />
