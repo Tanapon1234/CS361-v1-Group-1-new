@@ -304,6 +304,8 @@ export interface Entry {
   title: string | null;
   /** The publication this line claims (API v3) */
   publication_id?: number | null;
+  /** The teaching offering this line claims (API v3, V4 #354) */
+  teaching_offering_id?: string | null;
   course_code: string | null;
   section_no: string | null;
   student_count: number | null;
@@ -320,6 +322,24 @@ export interface Entry {
   /** Who entered this line: the owner, or staff on their behalf (V4) */
   entered_by: string;
   /** False while a staff-drafted entry is waiting for the owner to confirm it (V4) */
+  confirmed_by_owner: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/** A course one lecturer taught in one term (V4 #354); `term` is null on offerings converted from older lines */
+export interface TeachingOffering {
+  id: string;
+  lecturer_id: string;
+  academic_year: number;
+  term: number | null;
+  course_code: string;
+  section_no: string | null;
+  title: string | null;
+  student_count: number | null;
+  credits: number | null;
+  entered_by: string;
+  /** False while an offering staff made or changed waits for the owner to confirm it */
   confirmed_by_owner: boolean;
   created_at: string;
   updated_at: string;

@@ -12,6 +12,7 @@ import {
   text,
   type ActionState,
 } from '@/lib/backend/form';
+import { thaiOfferingMessage } from '@/lib/backend/offering-messages';
 import type { FileInfo, UploadStart } from '@/components/manage/file-upload';
 import type { EvaluationRound, EvidenceUpload, Submission } from '@/types/backend';
 
@@ -117,6 +118,7 @@ function entryBody(form: FormData): Record<string, unknown> | string {
     }
   }
   const publicationId = int(form, 'publication_id');
+  const offeringId = text(form, 'teaching_offering_id');
   return {
     item_id: int(form, 'item_id'),
     title: text(form, 'title'),
@@ -133,6 +135,10 @@ function entryBody(form: FormData): Record<string, unknown> | string {
     ...(publicationId !== null || form.get('publication_was')
       ? { publication_id: publicationId }
       : {}),
+    // Same for the teaching offering (V4 #354)
+    ...(offeringId !== null || form.get('teaching_offering_was')
+      ? { teaching_offering_id: offeringId }
+      : {}),
   };
 }
 
@@ -143,9 +149,11 @@ export async function createEntry(
 ): Promise<ActionState> {
   const body = entryBody(form);
   if (typeof body === 'string') return { ok: false, message: body };
-  return attempt(
-    () => backend('POST', `/submissions/${submissionId}/entries`, { body }),
-    'เพิ่มรายการแล้ว ระบบคำนวณคะแนนให้แล้ว'
+  return thaiOfferingMessage(
+    await attempt(
+      () => backend('POST', `/submissions/${submissionId}/entries`, { body }),
+      'เพิ่มรายการแล้ว ระบบคำนวณคะแนนให้แล้ว'
+    )
   );
 }
 
@@ -156,7 +164,7 @@ export async function updateEntry(
 ): Promise<ActionState> {
   const body = entryBody(form);
   if (typeof body === 'string') return { ok: false, message: body };
-  return attempt(() => backend('PATCH', `/entries/${entryId}`, { body }));
+  return thaiOfferingMessage(await attempt(() => backend('PATCH', `/entries/${entryId}`, { body })));
 }
 
 export async function deleteEntry(entryId: string): Promise<ActionState> {
