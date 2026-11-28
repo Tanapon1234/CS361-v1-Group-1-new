@@ -27,7 +27,7 @@ const AT: Record<SubmissionStatus, number> = {
  * Where the sheet is on its way: the four steps as words, the current one in ink with a ring,
  * the passed ones with a filled dot. A returned sheet says so in the brand colour.
  */
-function SheetPath({ status }: { status: SubmissionStatus }) {
+export function SheetPath({ status }: { status: SubmissionStatus }) {
   const at = AT[status];
   const done = status === 'dept_approved' || status === 'sent_to_faculty';
   const returned = status === 'returned';

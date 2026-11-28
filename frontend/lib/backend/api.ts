@@ -172,17 +172,20 @@ export type RoundState = 'open' | 'overdue' | 'closed';
 
 /** Every round, newest period first, with what state it is in right now. Only `open` rounds
  * take new reviewer assignments (the backend refuses the others). */
-export async function listRoundsWithState(): Promise<{ round: EvaluationRound; state: RoundState }[]> {
+export async function listRoundsWithState(): Promise<
+  { round: EvaluationRound; state: RoundState; daysLeft: number | null }[]
+> {
   const { items } = await listRounds();
   const now = Date.now();
-  return items.map((round) => ({
-    round,
-    state: !round.is_open
-      ? 'closed'
-      : round.submit_due_at && new Date(round.submit_due_at).getTime() <= now
-        ? 'overdue'
-        : 'open',
-  }));
+  return items.map((round) => {
+    const due = round.submit_due_at ? new Date(round.submit_due_at).getTime() : null;
+    return {
+      round,
+      state: !round.is_open ? 'closed' : due !== null && due <= now ? 'overdue' : 'open',
+      // Whole days until the deadline (0 = due today); null when the round has no deadline
+      daysLeft: due === null ? null : Math.ceil((due - now) / 86_400_000),
+    };
+  });
 }
 
 export const getRound = (id: number) => backendOrNull<EvaluationRound>(`/rounds/${id}`);

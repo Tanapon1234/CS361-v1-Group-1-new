@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
+import { NextTaskPanel, pickNextTask } from '@/components/manage/next-task';
 import { RoundSheetList } from '@/components/manage/round-sheet-list';
 import {
   EmptyNote,
@@ -61,12 +62,13 @@ export default async function SubmissionsPage({
       : Promise.resolve(null),
     scope === 'mine' ? listRoundsWithState() : null,
   ]);
+  const task = scope === 'mine' && myRounds ? pickNextTask(myRounds, submissions?.items ?? []) : null;
   const roundName = new Map(rounds?.items.map((round) => [round.id, round.name_th]));
   const lecturerName = new Map(lecturers?.items.map((l) => [l.lecturer_id, l.name_th]));
 
   return (
-    <div className="space-y-6">
-      <PageHeader title="ใบภาระงาน" description="กรอกภาระงานประจำภาค แนบหลักฐาน และติดตามการอนุมัติ" />
+    <div className="space-y-10">
+      <PageHeader title="ใบภาระงาน" />
 
       {!me ? (
         <EmptyNote>
@@ -74,12 +76,15 @@ export default async function SubmissionsPage({
         </EmptyNote>
       ) : (
         <>
+          {scope === 'mine' && myRounds && task ? <NextTaskPanel task={task} mayCreate={canCreate} /> : null}
+
           {scope === 'mine' && myRounds ? (
-            <Section
-              title="ใบภาระงานของฉัน"
-              description="แยกตามรอบประเมิน รอบที่เปิดรับอยู่ และรอบที่ฉันมีใบแล้ว"
-            >
-              <RoundSheetList rounds={myRounds} mine={submissions?.items ?? []} mayCreate={canCreate} />
+            <Section title={task ? 'รอบอื่น' : 'ทุกรอบ'}>
+              <RoundSheetList
+                rounds={myRounds.filter(({ round }) => round.id !== task?.entry.round.id)}
+                mine={submissions?.items ?? []}
+                mayCreate={canCreate}
+              />
             </Section>
           ) : null}
 
