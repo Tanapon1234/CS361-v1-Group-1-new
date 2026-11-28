@@ -420,7 +420,7 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
                                 ) : null}
                                 {entry.teaching_offering_id && offeringById.get(entry.teaching_offering_id) ? (
                                   <p className="mt-1 text-xs text-ink-muted">
-                                    การเปิดสอนที่ผูก:{' '}
+                                    รายวิชาที่ผูก:{' '}
                                     <Link href="/manage/teaching-offerings" className={linkClass}>
                                       {offeringLabel(offeringById.get(entry.teaching_offering_id)!)}
                                     </Link>

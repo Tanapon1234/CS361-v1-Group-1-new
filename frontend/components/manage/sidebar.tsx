@@ -65,7 +65,7 @@ function fullGroups(selfId: string | null): Group[] {
         { href: '/manage', label: 'ภาพรวม', icon: House },
         { href: '/manage/submissions', label: 'ใบภาระงาน', icon: FileText },
         { href: '/manage/summary', label: 'สรุปภาระงานของฉัน', icon: ChartColumn },
-        { href: '/manage/teaching-offerings', label: 'การเปิดสอนของฉัน', icon: BookOpen },
+        { href: '/manage/teaching-offerings', label: 'รายวิชาที่ฉันสอน', icon: BookOpen },
         ...(selfId
           ? [{ href: `/manage/lecturers/${selfId}`, label: 'โปรไฟล์ของฉัน', icon: CircleUserRound }]
           : []),
@@ -126,7 +126,7 @@ function lecturerGroups(selfId: string | null): Group[] {
         { href: '/manage', label: 'ภาพรวม', icon: House },
         { href: '/manage/submissions', label: 'ใบภาระงานของฉัน', icon: FileText },
         { href: '/manage/summary', label: 'สรุปภาระงานของฉัน', icon: ChartColumn },
-        { href: '/manage/teaching-offerings', label: 'การเปิดสอนของฉัน', icon: BookOpen },
+        { href: '/manage/teaching-offerings', label: 'รายวิชาที่ฉันสอน', icon: BookOpen },
         { href: '/manage/rounds', label: 'รอบประเมิน', icon: CalendarRange, alsoActiveOn: ['/manage/rubrics'] },
       ],
     },

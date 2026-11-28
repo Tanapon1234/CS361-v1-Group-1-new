@@ -287,7 +287,7 @@ export function EntryFields({
 
           {teaches ? (
             <Field
-              label="เลือกจากการเปิดสอนของฉัน (ถ้ามี)"
+              label="เลือกจากรายวิชาที่ฉันสอน (ถ้ามี)"
               hint={`เลือกแล้วรหัสวิชา ตอนเรียน และจำนวนนักศึกษาถูกกรอกให้ แก้เองต่อได้ แสดงเฉพาะที่ยืนยันแล้วและยังไม่ถูกใช้ ปีการศึกษา ${offeringYear ?? ''}`}
             >
               {entry?.teaching_offering_id ? <input type="hidden" name="teaching_offering_was" value="1" /> : null}
@@ -317,9 +317,9 @@ export function EntryFields({
                 ))}
               </select>
               <span className="mt-1 block text-xs text-ink-muted">
-                เพิ่มหรือยืนยันการเปิดสอนได้ที่{' '}
+                เพิ่มหรือยืนยันรายวิชาได้ที่{' '}
                 <Link href="/manage/teaching-offerings" className={linkClass}>
-                  การเปิดสอนของฉัน
+                  รายวิชาที่ฉันสอน
                 </Link>
               </span>
             </Field>
