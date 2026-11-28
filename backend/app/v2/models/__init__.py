@@ -24,6 +24,7 @@ from app.v2.models.submission import (
     SubmissionCategoryTotal,
     SubmissionEntry,
 )
+from app.v2.models.teaching_offering import TeachingOffering
 from app.v2.models.user_role import UserRole
 
 __all__ = [
@@ -52,5 +53,6 @@ __all__ = [
     "SubmissionApproval",
     "SubmissionCategoryTotal",
     "SubmissionEntry",
+    "TeachingOffering",
     "UserRole",
 ]

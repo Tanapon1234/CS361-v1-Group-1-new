@@ -35,6 +35,7 @@ def engine() -> Iterator[Engine]:
                 "011_reviewer_assignment.sql",
                 "012_reviewer_assignment_round.sql",
                 "013_user_role.sql",
+                "016_teaching_offering.sql",
             ):
                 cursor.execute((MIGRATIONS / name).read_text())
         raw.commit()
