@@ -1,4 +1,4 @@
-import { BookOpen, Clock } from 'lucide-react';
+import { ArrowRight, BookOpen } from 'lucide-react';
 import Link from 'next/link';
 
 import { createSubmission } from '@/app/manage/actions/workload';
@@ -6,7 +6,7 @@ import { ActionForm } from '@/components/manage/action-form';
 import { RoundStatusMark } from '@/components/manage/round-status';
 import type { RoundStatus } from '@/components/manage/round-status';
 import { EmptyNote, buttonClass, linkClass, secondaryButtonClass } from '@/components/manage/ui';
-import { SUBMISSION_STATUS_LABEL, formatDateTime, formatNumber, formatScore } from '@/lib/backend/labels';
+import { SUBMISSION_STATUS_LABEL, formatDate, formatScore } from '@/lib/backend/labels';
 import type { EvaluationRound, Submission, SubmissionStatus } from '@/types/backend';
 
 /** The approval path in the words people use for it (app/v3/services/workflow.py) */
@@ -24,48 +24,7 @@ const AT: Record<SubmissionStatus, number> = {
 };
 
 /**
- * Where the sheet is on its way: the four steps as words, the current one in ink with a ring,
- * the passed ones with a filled dot. A returned sheet says so in the brand colour.
- */
-export function SheetPath({ status }: { status: SubmissionStatus }) {
-  const at = AT[status];
-  const done = status === 'dept_approved' || status === 'sent_to_faculty';
-  const returned = status === 'returned';
-  return (
-    <div className="min-w-0 space-y-1.5">
-      <p className="text-sm">
-        <span className={`font-medium ${returned ? 'text-brand' : 'text-ink'}`}>{SUBMISSION_STATUS_LABEL[status]}</span>
-        {returned ? <span className="text-ink-muted"> · แก้ไขแล้วส่งอีกครั้ง</span> : null}
-      </p>
-      <ol
-        aria-label={`ขั้นที่ ${at + 1} จาก ${PATH.length}`}
-        className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-ink-muted"
-      >
-        {PATH.map((step, index) => {
-          const passed = index < at || done;
-          const current = index === at && !done;
-          return (
-            <li key={step} className="flex items-center gap-1.5" aria-current={current ? 'step' : undefined}>
-              {index > 0 ? <span aria-hidden className={`h-px w-3 ${passed || current ? 'bg-ink-muted' : 'bg-line'}`} /> : null}
-              <span
-                aria-hidden
-                className={`size-1.5 shrink-0 rounded-full ${
-                  passed ? 'bg-ink-muted' : current ? (returned ? 'bg-brand' : 'bg-ink') : 'border border-line'
-                }`}
-              />
-              <span className={current ? (returned ? 'font-medium text-brand' : 'font-medium text-ink') : undefined}>
-                {step}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-    </div>
-  );
-}
-
-/**
- * The same path drawn large for the "ต้องทำตอนนี้" panel: four stops on one line. The ink fill
+ * The approval path drawn large for the "ต้องทำตอนนี้" panel: four stops on one line. The ink fill
  * runs from the first stop to the current one on load and the current stop ripples once
  * (globals.css `.sheet-track-*`). The current stop is brand red while the sheet waits on its owner.
  */
@@ -132,10 +91,101 @@ export function SheetTrack({ status }: { status: SubmissionStatus }) {
   );
 }
 
+/** Whole days from now to the deadline: negative once it has passed, null without one */
+function daysUntil(due: string | null) {
+  if (!due) return null;
+  return Math.ceil((new Date(due).getTime() - Date.now()) / 86_400_000);
+}
+
 /**
- * One row per evaluation round: the round with its state, due date and criteria; where my sheet
- * is; its score; and the one thing to do next. Rounds already closed are listed only when I have
- * a sheet there.
+ * Time left as the row's one large figure. The number counts up from zero once on load
+ * (globals.css `.count-up`, CSS only); the real figure is in the text for screen readers.
+ */
+function Countdown({ due, closed, index }: { due: string | null; closed: boolean; index: number }) {
+  const days = daysUntil(due);
+  if (days === null || closed) {
+    return (
+      <div>
+        <p aria-hidden className="text-2xl leading-none font-semibold text-line">–</p>
+        <p className="mt-1.5 text-xs text-ink-muted">{closed ? 'รอบปิดแล้ว' : 'ไม่กำหนดวันส่ง'}</p>
+      </div>
+    );
+  }
+  const late = days < 0;
+  const value = Math.abs(days);
+  const tone = late ? 'text-amber-800' : days <= 7 ? 'text-brand' : 'text-ink';
+  return (
+    <div>
+      <p className={`flex items-baseline gap-1 leading-none ${tone}`}>
+        <span className="sr-only">{late ? `เลยกำหนด ${value} วัน` : `เหลือ ${value} วัน`}</span>
+        <span aria-hidden className="text-sm font-medium">
+          {late ? 'เลย' : 'เหลือ'}
+        </span>
+        <span
+          aria-hidden
+          className="count-up text-2xl font-semibold tabular-nums"
+          style={{ ['--to' as string]: value, ['--i' as string]: index }}
+        />
+        <span aria-hidden className="text-sm font-medium">
+          วัน
+        </span>
+      </p>
+      <p className="mt-1.5 text-xs text-ink-muted">
+        {late ? 'กำหนดส่ง' : 'ส่งภายใน'} {formatDate(due)}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * My sheet in a round, compactly: its state and score in words and the four steps of the path
+ * as four short segments that fill in on load. No sheet yet: empty segments.
+ */
+function SheetMeter({ submission, index }: { submission: Submission | undefined; index: number }) {
+  const status = submission?.status;
+  const done = status === 'dept_approved' || status === 'sent_to_faculty';
+  const filled = !status ? 0 : done ? PATH.length : AT[status] + 1;
+  const mine = status === 'draft' || status === 'returned';
+  return (
+    <div className="min-w-0 space-y-2">
+      <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
+        {submission ? (
+          <>
+            <span className={`font-medium ${status === 'returned' ? 'text-brand' : 'text-ink'}`}>
+              {SUBMISSION_STATUS_LABEL[submission.status]}
+            </span>
+            <span className="text-ink-muted tabular-nums">{formatScore(submission.capped_total)} คะแนน</span>
+          </>
+        ) : (
+          <span className="text-ink-muted">ยังไม่มีใบ</span>
+        )}
+      </p>
+      <div
+        role="img"
+        aria-label={submission ? `ขั้นที่ ${Math.min(filled, PATH.length)} จาก ${PATH.length}: ${PATH[Math.min(filled, PATH.length) - 1]}` : 'ยังไม่เริ่ม'}
+        className="grid max-w-56 grid-cols-4 gap-1"
+      >
+        {PATH.map((step, stepIndex) => (
+          <span key={step} className="h-1 overflow-hidden rounded-full bg-line-soft">
+            {stepIndex < filled ? (
+              <span
+                className={`meter-fill block h-full rounded-full ${
+                  stepIndex === filled - 1 && mine ? 'bg-brand' : 'bg-ink'
+                }`}
+                style={{ ['--d' as string]: `${index * 60 + stepIndex * 90 + 200}ms` }}
+              />
+            ) : null}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * One row per evaluation round: the round and its state; time left as a large counting figure;
+ * my sheet as a short meter; and the one thing to do next. Rows settle in one after another on
+ * load. Rounds already closed are listed only when I have a sheet there.
  */
 export function RoundSheetList({
   rounds,
@@ -153,68 +203,49 @@ export function RoundSheetList({
 
   return (
     <ul className="divide-y divide-line border-y border-line">
-      {visible.map(({ round, state }) => {
+      {visible.map(({ round, state }, index) => {
         const submission = mineByRound.get(round.id);
         const needsAction = submission?.status === 'draft' || submission?.status === 'returned';
         return (
           <li
             key={round.id}
-            className="grid gap-x-8 gap-y-4 py-5 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1.5fr)_8rem_auto] md:items-center"
+            style={{ ['--i' as string]: index }}
+            className="round-row grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-x-6 gap-y-4 py-5 md:grid-cols-[minmax(0,1.5fr)_10rem_minmax(0,1.2fr)_8.5rem] md:items-center md:gap-x-8"
           >
-            <div className="min-w-0 space-y-1.5">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <h3 className="text-base font-semibold text-ink">{round.name_th}</h3>
-                <RoundStatusMark status={state} />
-              </div>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-ink-muted">
-                <span className="inline-flex items-center gap-1.5">
-                  <Clock aria-hidden size={14} strokeWidth={1.5} className="shrink-0" />
-                  {round.submit_due_at ? `ส่งภายใน ${formatDateTime(round.submit_due_at)}` : 'ไม่กำหนดวันส่ง'}
-                </span>
-                <Link href={`/manage/rounds/${round.id}/criteria`} className={`${linkClass} inline-flex items-center gap-1.5 font-medium`}>
+            <div className="col-span-2 min-w-0 space-y-1 md:col-span-1">
+              <h3 className="text-base font-semibold text-ink">{round.name_th}</h3>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <RoundStatusMark status={state} live />
+                <Link
+                  href={`/manage/rounds/${round.id}/criteria`}
+                  className={`${linkClass} inline-flex items-center gap-1.5 text-[13px] font-medium`}
+                >
                   <BookOpen aria-hidden size={14} strokeWidth={1.5} className="shrink-0" />
                   เกณฑ์ของรอบนี้
                 </Link>
               </div>
             </div>
 
-            {submission ? (
-              <>
-                <SheetPath status={submission.status} />
-                <div className="md:text-right">
-                  <p className="text-xl font-semibold text-ink tabular-nums">{formatScore(submission.capped_total)}</p>
-                  <p className="text-xs text-ink-muted tabular-nums">
-                    คะแนน · หน่วยกิตสอน {formatNumber(submission.teaching_credits)}
-                  </p>
-                </div>
-                <div className="md:justify-self-end">
-                  <Link
-                    href={`/manage/submissions/${submission.id}`}
-                    className={`${needsAction ? buttonClass : secondaryButtonClass} w-full whitespace-nowrap md:w-auto`}
-                  >
-                    {submission.status === 'draft' ? 'กรอกต่อ' : submission.status === 'returned' ? 'แก้ไขใบ' : 'เปิดใบ'}
-                  </Link>
-                </div>
-              </>
-            ) : (
-              // Not started: on phones the note and the button share one line; on wider
-              // screens `md:contents` lets the three cells join the row's grid
-              <div className="flex items-center justify-between gap-3 md:contents">
-                <p className="text-sm text-ink-muted">ยังไม่ได้เริ่มกรอก</p>
-                <p aria-hidden className="hidden text-right text-xl text-line md:block">
-                  –
-                </p>
-                <div className="md:justify-self-end">
-                  {mayCreate && state !== 'closed' ? (
-                    // Starting a sheet is not urgent, so it stays a quiet button; red is kept
-                    // for the sheet that is waiting on me (กรอกต่อ, แก้ไขใบ)
-                    <ActionForm inline variant="secondary" action={createSubmission} submitLabel="เริ่มกรอก">
-                      <input type="hidden" name="round_id" value={round.id} />
-                    </ActionForm>
-                  ) : null}
-                </div>
-              </div>
-            )}
+            <Countdown due={round.submit_due_at} closed={state === 'closed'} index={index} />
+            <SheetMeter submission={submission} index={index} />
+
+            <div className="col-span-2 md:col-span-1 md:justify-self-end [&_button]:w-full md:[&_button]:w-auto [&_form]:block md:[&_form]:inline-block">
+              {submission ? (
+                <Link
+                  href={`/manage/submissions/${submission.id}`}
+                  className={`${needsAction ? buttonClass : secondaryButtonClass} w-full gap-2 whitespace-nowrap md:w-auto`}
+                >
+                  {submission.status === 'draft' ? 'กรอกต่อ' : submission.status === 'returned' ? 'แก้ไขใบ' : 'เปิดใบ'}
+                  <ArrowRight aria-hidden size={16} strokeWidth={1.75} />
+                </Link>
+              ) : mayCreate && state !== 'closed' ? (
+                // Starting a sheet is not urgent, so it stays a quiet button; red is kept
+                // for the sheet that is waiting on me (กรอกต่อ, แก้ไขใบ)
+                <ActionForm inline variant="secondary" action={createSubmission} submitLabel="เริ่มกรอก">
+                  <input type="hidden" name="round_id" value={round.id} />
+                </ActionForm>
+              ) : null}
+            </div>
           </li>
         );
       })}

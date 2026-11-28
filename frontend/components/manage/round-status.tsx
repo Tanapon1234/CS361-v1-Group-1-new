@@ -37,12 +37,17 @@ export const roundStatusRail = (status: RoundStatus) => `border-l-4 ${STATUS[sta
 /**
  * A round's state as a dot and a word, no box around it. The word always carries the
  * meaning (the dot is decoration), and the text colours keep at least 4.5:1 on white.
+ * `live` lets an open round's dot pulse slowly (globals.css `.status-live`), for lists of the
+ * rounds a lecturer can still work on.
  */
-export function RoundStatusMark({ status }: { status: RoundStatus }) {
+export function RoundStatusMark({ status, live = false }: { status: RoundStatus; live?: boolean }) {
   const { label, text, dot } = STATUS[status];
   return (
     <span className={`inline-flex items-center gap-1.5 text-[13px] font-medium whitespace-nowrap ${text}`}>
-      <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${dot}`} />
+      <span
+        aria-hidden
+        className={`relative size-1.5 shrink-0 rounded-full ${dot} ${live && status === 'open' ? 'status-live' : ''}`}
+      />
       {label}
     </span>
   );
