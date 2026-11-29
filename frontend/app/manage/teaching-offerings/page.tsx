@@ -1,4 +1,4 @@
-import { CalendarClock, MapPin, Plus } from 'lucide-react';
+import { CalendarClock, Download, MapPin, Plus, Upload } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
@@ -6,9 +6,11 @@ import {
   confirmTeachingOffering,
   createTeachingOffering,
   deleteTeachingOffering,
+  importTeachingOfferings,
   updateTeachingOffering,
 } from '@/app/manage/actions/teaching';
 import { ActionForm } from '@/components/manage/action-form';
+import { CsvImport } from '@/components/manage/csv-import';
 import { FormDialog } from '@/components/manage/form-dialog';
 import { OfferingFields } from '@/components/manage/offering-fields';
 import { Timetable } from '@/components/manage/timetable';
@@ -97,23 +99,65 @@ export default async function TeachingOfferingsPage({
         title={isOwner ? 'รายวิชาที่ฉันสอน' : `รายวิชาที่สอน: ${owner?.name_th ?? 'อาจารย์'}`}
         description="วิชาที่สอนในแต่ละภาคเรียน ใส่วันเวลาแล้วจะขึ้นในตารางสอน และเลือกใช้ในรายการของใบภาระงานได้"
         actions={
-          canChange ? (
-            <FormDialog
-              triggerLabel={
-                <>
-                  <Plus aria-hidden size={16} strokeWidth={2} />
-                  เพิ่มรายวิชา
-                </>
-              }
-              triggerClassName={buttonClass}
-              title="เพิ่มรายวิชา"
-              subtitle={isOwner ? undefined : `กรอกแทน ${owner?.name_th ?? 'อาจารย์'} ต้องให้อาจารย์ยืนยันก่อนใช้ในใบภาระงาน`}
+          <>
+            <a
+              href={withQuery(`${PATH}/export`, { lecturer: lecturerQuery })}
+              download
+              className={secondaryButtonClass}
             >
-              <ActionForm action={createTeachingOffering.bind(null, lecturerId)} submitLabel="เพิ่มรายวิชา" resetOnSuccess>
-                <OfferingFields defaultYear={current?.year ?? latestYear} defaultTerm={current?.term ?? undefined} />
-              </ActionForm>
-            </FormDialog>
-          ) : null
+              <Download aria-hidden size={16} strokeWidth={1.75} />
+              Export
+            </a>
+            {canChange ? (
+              <FormDialog
+                triggerLabel={
+                  <>
+                    <Upload aria-hidden size={16} strokeWidth={1.75} />
+                    Import
+                  </>
+                }
+                triggerClassName={secondaryButtonClass}
+                title="นำเข้ารายวิชาจาก CSV"
+                subtitle={
+                  isOwner
+                    ? 'ดูตัวอย่างทุกแถวก่อน แล้วค่อยยืนยัน'
+                    : `กรอกแทน ${owner?.name_th ?? 'อาจารย์'} ต้องให้อาจารย์ยืนยันก่อนใช้ในใบภาระงาน`
+                }
+              >
+                <CsvImport
+                  noun="รายวิชา"
+                  columns="ปีการศึกษา, ภาคเรียน (1, 2, 3 = ฤดูร้อน), รหัสวิชา, ตอนเรียน, ชื่อวิชา, จำนวนนักศึกษา, หน่วยกิตสอน, ตารางเวลา (เช่น จ. 09:30-12:30 SC3006; พ. 13:30-15:00)"
+                  templateHref={`${PATH}/export?template=1`}
+                  source={{
+                    kind: 'offerings',
+                    existing: result.data?.items ?? [],
+                    action: importTeachingOfferings.bind(null, lecturerId),
+                  }}
+                />
+              </FormDialog>
+            ) : null}
+            {canChange ? (
+              <FormDialog
+                triggerLabel={
+                  <>
+                    <Plus aria-hidden size={16} strokeWidth={2} />
+                    เพิ่มรายวิชา
+                  </>
+                }
+                triggerClassName={buttonClass}
+                title="เพิ่มรายวิชา"
+                subtitle={isOwner ? undefined : `กรอกแทน ${owner?.name_th ?? 'อาจารย์'} ต้องให้อาจารย์ยืนยันก่อนใช้ในใบภาระงาน`}
+              >
+                <ActionForm
+                  action={createTeachingOffering.bind(null, lecturerId)}
+                  submitLabel="เพิ่มรายวิชา"
+                  resetOnSuccess
+                >
+                  <OfferingFields defaultYear={current?.year ?? latestYear} defaultTerm={current?.term ?? undefined} />
+                </ActionForm>
+              </FormDialog>
+            ) : null}
+          </>
         }
       />
 

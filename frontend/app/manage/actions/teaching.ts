@@ -3,6 +3,7 @@
 import { backend } from '@/lib/backend/client';
 import { attempt, compact, int, num, requiredText, text, type ActionState } from '@/lib/backend/form';
 import { thaiOfferingMessage } from '@/lib/backend/offering-messages';
+import type { ImportOutcome, OfferingBody } from '@/lib/import-rows';
 
 /** The ScheduleFields rows, sent as one JSON field; the backend validates each slot */
 function schedule(form: FormData): unknown[] {
@@ -65,4 +66,22 @@ export async function confirmTeachingOffering(offeringId: string): Promise<Actio
   return thaiOfferingMessage(
     await attempt(() => backend('POST', `/teaching-offerings/${offeringId}/confirm`), 'ยืนยันรายวิชาแล้ว'),
   );
+}
+
+/**
+ * Create the rows the import preview marked ready, one request each, in file order. A rejected row
+ * does not stop the rest; each row reports its own result.
+ */
+export async function importTeachingOfferings(
+  lecturerId: string,
+  rows: { line: number; body: OfferingBody }[],
+): Promise<ImportOutcome[]> {
+  const outcomes: ImportOutcome[] = [];
+  for (const { line, body } of rows) {
+    const state = thaiOfferingMessage(
+      await attempt(() => backend('POST', `/lecturers/${lecturerId}/teaching-offerings`, { body }), 'เพิ่มแล้ว'),
+    );
+    outcomes.push({ line, ok: !!state?.ok, message: state?.message ?? '' });
+  }
+  return outcomes;
 }

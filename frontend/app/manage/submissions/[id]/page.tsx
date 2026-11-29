@@ -2,6 +2,7 @@ import {
   Check,
   CircleAlert,
   CircleCheck,
+  Download,
   FileText,
   Hourglass,
   Paperclip,
@@ -11,6 +12,7 @@ import {
   Send,
   Trash2,
   Undo2,
+  Upload,
   X,
 } from 'lucide-react';
 import type { Metadata } from 'next';
@@ -25,12 +27,14 @@ import {
   deleteEvidence,
   deleteSubmission,
   finishEvidenceUpload,
+  importEntries,
   signSubmission,
   withdrawSubmission,
   startEvidenceUpload,
   updateEntry,
 } from '@/app/manage/actions/workload';
 import { ActionForm } from '@/components/manage/action-form';
+import { CsvImport } from '@/components/manage/csv-import';
 import { EntryFields } from '@/components/manage/entry-fields';
 import { FormDialog } from '@/components/manage/form-dialog';
 import { FileUpload } from '@/components/manage/file-upload';
@@ -48,6 +52,7 @@ import {
   StatusBadge,
   inputClass,
   linkClass,
+  secondaryButtonClass,
 } from '@/components/manage/ui';
 import { canReview, canSign, hasRole } from '@/lib/auth/permissions';
 import {
@@ -231,6 +236,35 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
         actions={
           <div className="flex flex-wrap items-center gap-3">
             <StatusBadge status={submission.status} />
+            <a href={`/manage/submissions/${id}/export`} download className={secondaryButtonClass}>
+              <Download aria-hidden size={15} strokeWidth={1.75} />
+              Export
+            </a>
+            {editable && form ? (
+              <FormDialog
+                triggerLabel={
+                  <>
+                    <Upload aria-hidden size={15} strokeWidth={1.75} />
+                    Import
+                  </>
+                }
+                triggerClassName={secondaryButtonClass}
+                title="นำเข้ารายการจาก CSV"
+                subtitle="ดูตัวอย่างทุกแถวก่อน แล้วค่อยยืนยัน ระบบคำนวณคะแนนให้หลังนำเข้า"
+              >
+                <CsvImport
+                  noun="รายการ"
+                  columns="รหัสข้อ, จำนวน, ชื่อเรื่อง, สัดส่วนการมีส่วนร่วม (%), รหัสวิชา, ตอนเรียน, จำนวนนักศึกษา, หน่วยกิต, หมายเหตุ ไฟล์ตัวอย่างมีทุกข้อของเกณฑ์ กรอกจำนวนเฉพาะข้อที่มี ข้อที่เว้นจำนวนไว้จะถูกข้าม"
+                  templateHref={`/manage/submissions/${id}/export?template=1`}
+                  source={{
+                    kind: 'entries',
+                    form,
+                    existing: submission.entries,
+                    action: importEntries.bind(null, id),
+                  }}
+                />
+              </FormDialog>
+            ) : null}
             {isOwner && submission.status === 'draft' ? (
               <ActionForm
                 inline
