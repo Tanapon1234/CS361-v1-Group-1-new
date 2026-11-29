@@ -19,8 +19,10 @@ Who may sign each role: app/v3/services/access.py (can_sign).
 """
 
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from app.v2.models.enums import SignerRole, SubmissionStatus
+from app.v2.models.submission import EvaluationRound
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,3 +42,31 @@ STEPS: dict[SubmissionStatus, Step] = {
 # The owner may add, change or delete entries and evidence only in these statuses
 # (the database trigger from 003/004 enforces the same rule for entries).
 EDITABLE_STATUSES = frozenset({SubmissionStatus.DRAFT, SubmissionStatus.RETURNED})
+
+
+ROUND_CLOSED = "รอบนี้ปิดแล้ว กรอกหรือแก้ใบภาระงานไม่ได้"
+ROUND_PAST_DUE = "เลยกำหนดส่งของรอบนี้แล้ว กรอกหรือแก้ใบภาระงานไม่ได้"
+
+
+def owner_lock_reason(
+    evaluation_round: EvaluationRound | None,
+    status: SubmissionStatus | None,
+    now: datetime | None = None,
+) -> str | None:
+    """Why the owner (or staff for them) may no longer create, fill or send a sheet, or None.
+
+    A round takes work while it is open and before `submit_due_at`. After the deadline a sheet
+    the department sent back (`returned`) may still be fixed and re-sent while the round is open,
+    so a return late in the round never leaves the sheet stuck. `status` is None when the sheet
+    does not exist yet. Reviewers and the head are not bound by the deadline.
+    """
+    if evaluation_round is None:
+        return None
+    if not evaluation_round.is_open:
+        return ROUND_CLOSED
+    due = evaluation_round.submit_due_at
+    if due is None or status is SubmissionStatus.RETURNED:
+        return None
+    if due.tzinfo is None:
+        due = due.replace(tzinfo=UTC)
+    return ROUND_PAST_DUE if (now or datetime.now(UTC)) >= due else None

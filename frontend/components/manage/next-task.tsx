@@ -1,4 +1,5 @@
 import { ArrowRight, BookOpen, Clock } from 'lucide-react';
+import { ownerLockReason } from '@/lib/round-lock';
 import Link from 'next/link';
 
 import { createSubmission } from '@/app/manage/actions/workload';
@@ -38,8 +39,11 @@ export function pickNextTask(rounds: RoundWithState[], mine: Submission[]): Next
   const live = rounds.filter((entry) => entry.state !== 'closed');
   const sheetOf = (entry: RoundWithState) => mine.find((s) => s.round_id === entry.round.id);
 
+  // A sheet past its round's deadline no longer takes work, except a returned one (lib/round-lock)
   for (const wanted of ['returned', 'draft'] as const) {
-    const hit = live.filter((entry) => sheetOf(entry)?.status === wanted).sort(byUrgency)[0];
+    const hit = live
+      .filter((entry) => sheetOf(entry)?.status === wanted && !ownerLockReason(entry.round, wanted))
+      .sort(byUrgency)[0];
     if (hit) return { kind: 'continue', entry: hit, submission: sheetOf(hit)! };
   }
   const notStarted = live.filter((entry) => entry.state === 'open' && !sheetOf(entry)).sort(byUrgency)[0];
@@ -172,7 +176,9 @@ export function taskForRound(entry: RoundWithState, mine: Submission[], lead: Ne
   if (lead && lead.entry.round.id === entry.round.id) return lead;
   const submission = mine.find((s) => s.round_id === entry.round.id);
   if (!submission) return { kind: 'start', entry };
-  const editable = (submission.status === 'draft' || submission.status === 'returned') && entry.state !== 'closed';
+  const editable =
+    (submission.status === 'draft' || submission.status === 'returned') &&
+    !ownerLockReason(entry.round, submission.status);
   return { kind: editable ? 'continue' : 'waiting', entry, submission };
 }
 
@@ -215,7 +221,9 @@ export async function NextTaskPanel({
       </h2>
 
       {task.kind === 'start' ? (
-        <p className="mt-4 max-w-prose text-ink-muted">ยังไม่ได้เริ่มกรอกใบภาระงานของรอบนี้</p>
+        <p className="mt-4 max-w-prose text-ink-muted">
+          {ownerLockReason(round, null) ?? 'ยังไม่ได้เริ่มกรอกใบภาระงานของรอบนี้'}
+        </p>
       ) : (
         <>
           {summary ? (
@@ -267,7 +275,7 @@ export async function NextTaskPanel({
       <div aria-hidden className="h-6 flex-auto" />
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-line-soft pt-5">
         {task.kind === 'start' ? (
-          mayCreate ? (
+          mayCreate && !ownerLockReason(round, null) ? (
             <ActionForm inline large variant={lead ? 'primary' : 'secondary'} action={createSubmission} submitLabel="เริ่มกรอกภาระงาน">
               <input type="hidden" name="round_id" value={round.id} />
             </ActionForm>

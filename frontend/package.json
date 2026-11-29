@@ -9,7 +9,8 @@
     "lint": "eslint",
     "test:v2:master-data": "node --test lib/v2/master-data.test.mjs",
     "test:round-summary": "node --test lib/round-summary.test.ts",
-    "test:timetable": "node --test lib/timetable.test.ts"
+    "test:timetable": "node --test lib/timetable.test.ts",
+    "test:round-lock": "node --test lib/round-lock.test.ts"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",

@@ -19,6 +19,7 @@ from app.core.exceptions import (
 )
 from app.v2.models.enums import EvidenceStatus
 from app.v2.models.submission import EntryEvidence, Submission, SubmissionEntry
+from app.v3.daos.evaluation_round_dao import EvaluationRoundDAO
 from app.v3.daos.evidence_dao import EvidenceDAO
 from app.v3.daos.lecturer_dao import LecturerDAO
 from app.v3.daos.submission_dao import SubmissionDAO
@@ -32,7 +33,7 @@ from app.v3.dtos.evidence_dto import (
 )
 from app.v3.security import Actor
 from app.v3.services.access import require_owner, require_view_submission
-from app.v3.services.workflow import EDITABLE_STATUSES
+from app.v3.services.workflow import EDITABLE_STATUSES, owner_lock_reason
 from app.v3.storage.object_storage import ObjectStorage, PresignedDownload
 
 _SAFE_EXTENSION = re.compile(r"^\.[a-z0-9]{1,10}$")
@@ -46,7 +47,9 @@ class EvidenceService:
         lecturer_dao: LecturerDAO,
         storage: ObjectStorage,
         settings: Settings,
+        round_dao: EvaluationRoundDAO,
     ) -> None:
+        self.round_dao = round_dao
         self.evidence_dao = evidence_dao
         self.submission_dao = submission_dao
         self.lecturer_dao = lecturer_dao
@@ -178,4 +181,8 @@ class EvidenceService:
         require_owner(actor_id, submission)
         if submission.status not in EDITABLE_STATUSES:
             raise ConflictError(f"The submission is {submission.status} and can no longer change")
+        # Evidence follows its entry: it changes only while the round takes work
+        reason = owner_lock_reason(self.round_dao.get_by_id(submission.round_id), submission.status)
+        if reason:
+            raise ConflictError(reason)
         return submission

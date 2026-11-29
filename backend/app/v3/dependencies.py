@@ -536,8 +536,9 @@ def get_evidence_service(
     lecturer_dao: LecturerDAODep,
     storage: ObjectStorageDep,
     settings: SettingsDep,
+    round_dao: EvaluationRoundDAODep,
 ) -> EvidenceService:
-    return EvidenceService(evidence_dao, submission_dao, lecturer_dao, storage, settings)
+    return EvidenceService(evidence_dao, submission_dao, lecturer_dao, storage, settings, round_dao)
 
 
 def get_publication_evidence_service(

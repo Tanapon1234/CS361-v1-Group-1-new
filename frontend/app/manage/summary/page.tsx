@@ -15,6 +15,7 @@ import {
   TrendingUp,
   type LucideIcon,
 } from 'lucide-react';
+import { ownerLockReason } from '@/lib/round-lock';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
@@ -516,7 +517,7 @@ function RoundVerdict({ round, previous, mayCreate }: { round: WorkRound; previo
                 : 'รอบนี้ปิดไปแล้วโดยไม่มีใบภาระงานของคุณ'}
             </p>
           </div>
-          {round.is_open && mayCreate ? (
+          {!ownerLockReason(round, null) && mayCreate ? (
             <ActionForm inline action={createSubmission} submitLabel="เริ่มกรอกใบของรอบนี้" large>
               <input type="hidden" name="round_id" value={round.round_id} />
             </ActionForm>
