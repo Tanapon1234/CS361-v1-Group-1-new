@@ -6,6 +6,7 @@ from sqlalchemy import delete, func, or_
 from sqlmodel import col, select
 
 from app.v2.models.publication import FacultyPublication, Publication
+from app.v2.models.submission import SubmissionEntry
 from app.v3.daos.publication_dao import PublicationDAO
 from app.v3.daos.sql.base import SqlDAO
 
@@ -143,3 +144,11 @@ class SqlPublicationDAO(SqlDAO, PublicationDAO):
             for order, lecturer_id in enumerate(lecturer_ids, start=1)
         )
         self.session.flush()
+
+    def is_claimed(self, publication_id: int) -> bool:
+        statement = (
+            select(SubmissionEntry.id)
+            .where(SubmissionEntry.publication_id == publication_id)
+            .limit(1)
+        )
+        return self.session.exec(statement).first() is not None

@@ -10,6 +10,7 @@ from app.v3.dtos.common import ListMeta, ListResponse, PageResponse
 from app.v3.dtos.verification_dto import (
     EvidenceQueueItem,
     PublicationQueueItem,
+    PublicationVerificationResponse,
     ReviewAssignmentItem,
     VerificationPutRequest,
     VerificationQueueQuery,
@@ -22,7 +23,7 @@ router = APIRouter(tags=["verification"])
 @router.get("/publications/{publication_id}/verification")
 def get_publication_verification(
     publication_id: PublicationId, service: VerificationServiceDep
-) -> VerificationResponse:
+) -> PublicationVerificationResponse:
     return service.get_publication_verification(publication_id)
 
 

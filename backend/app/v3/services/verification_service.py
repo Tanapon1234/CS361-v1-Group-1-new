@@ -21,6 +21,7 @@ from app.v3.dtos.common import PageMeta, PageResponse
 from app.v3.dtos.verification_dto import (
     EvidenceQueueItem,
     PublicationQueueItem,
+    PublicationVerificationResponse,
     ReviewAssignmentItem,
     VerificationPutRequest,
     VerificationQueueQuery,
@@ -49,8 +50,11 @@ class VerificationService:
 
     # --- publications -------------------------------------------------------------
 
-    def get_publication_verification(self, publication_id: int) -> VerificationResponse:
-        return VerificationResponse.model_validate(self._require_publication(publication_id))
+    def get_publication_verification(self, publication_id: int) -> PublicationVerificationResponse:
+        verdict = VerificationResponse.model_validate(self._require_publication(publication_id))
+        return PublicationVerificationResponse(
+            **verdict.model_dump(), claimed=self.publication_dao.is_claimed(publication_id)
+        )
 
     def set_publication_verification(
         self, publication_id: int, actor: Actor, data: VerificationPutRequest

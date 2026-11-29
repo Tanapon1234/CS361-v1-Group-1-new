@@ -63,6 +63,19 @@ def service(daos: dict[str, MagicMock]) -> VerificationService:
     )
 
 
+@pytest.mark.parametrize("claimed", [True, False])
+def test_publication_verification_says_whether_a_sheet_claims_it(
+    service: VerificationService, daos: dict[str, MagicMock], claimed: bool
+) -> None:
+    daos["publication"].is_claimed.return_value = claimed
+
+    result = service.get_publication_verification(1)
+
+    assert result.claimed is claimed
+    assert result.verification_status is VerificationStatus.PENDING
+    daos["publication"].is_claimed.assert_called_once_with(1)
+
+
 def test_reviewer_verifies_a_publication(service: VerificationService) -> None:
     result = service.set_publication_verification(1, REVIEWER, VERIFY)
 

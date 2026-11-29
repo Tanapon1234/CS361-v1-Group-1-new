@@ -32,7 +32,7 @@ import type {
   SubmissionSummary,
   SubmissionTotals,
   TeachingOffering,
-  Verification,
+  PublicationVerification,
   AuditLogEntry,
   MyReviewAssignment,
   ReviewerAssignment,
@@ -142,7 +142,7 @@ export const getTeachingOffering = (id: string) =>
   backendOrNull<TeachingOffering>(`/teaching-offerings/${id}`);
 
 export const getPublicationVerification = (id: number) =>
-  backend<Verification>('GET', `/publications/${id}/verification`);
+  backend<PublicationVerification>('GET', `/publications/${id}/verification`);
 
 export const listPublicationEvidence = (publicationId: number) =>
   backend<ListResponse<PublicationEvidence>>('GET', `/publications/${publicationId}/evidence`);
