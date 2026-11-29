@@ -6,7 +6,6 @@ import {
   Building2,
   CalendarRange,
   ChartColumn,
-  ChartLine,
   CircleUserRound,
   ClipboardCheck,
   FileText,
@@ -96,7 +95,6 @@ function fullGroups(selfId: string | null): Group[] {
       title: 'อาจารย์และผลงาน',
       items: [
         { href: '/manage/lecturers', label: 'อาจารย์', icon: Users },
-        { href: '/manage/work', label: 'ผลงานรายปี', icon: ChartLine },
         { href: '/manage/publications', label: 'ผลงานตีพิมพ์', icon: ScrollText },
       ],
     },
@@ -138,7 +136,6 @@ function lecturerGroups(selfId: string | null): Group[] {
           ? [{ href: `/manage/lecturers/${selfId}`, label: 'โปรไฟล์ของฉัน', icon: CircleUserRound }]
           : []),
         { href: '/manage/publications', label: 'ผลงานตีพิมพ์ของฉัน', icon: ScrollText },
-        { href: '/manage/work', label: 'ผลงานรายปีของฉัน', icon: ChartLine },
       ],
     },
     {
