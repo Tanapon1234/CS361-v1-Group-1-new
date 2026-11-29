@@ -476,6 +476,11 @@ export interface Verification {
   verified_at: string | null;
 }
 
+export interface PublicationVerification extends Verification {
+  /** A sheet line claims the publication, so a reviewer checks it */
+  claimed: boolean;
+}
+
 /** docs/v2/permissions.md */
 export type Role = 'lecturer' | 'staff' | 'reviewer' | 'executive' | 'admin';
 

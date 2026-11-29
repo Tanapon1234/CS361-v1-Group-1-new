@@ -700,7 +700,13 @@ function RoundPublications({ work, round }: { work: LecturerWork; round: WorkRou
               <div className="min-w-0">
                 <p className="font-medium text-ink">{publication.title}</p>
                 <p className="text-xs text-ink-muted">
-                  {[publication.venue, VERIFICATION_LABEL[publication.verification_status]].filter(Boolean).join(' · ')}
+                  {[
+                    publication.venue,
+                    // Only a publication a sheet line claims is up for review
+                    open ? null : VERIFICATION_LABEL[publication.verification_status],
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </p>
               </div>
               <p

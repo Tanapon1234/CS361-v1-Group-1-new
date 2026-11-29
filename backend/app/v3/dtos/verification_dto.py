@@ -29,6 +29,13 @@ class VerificationResponse(ResponseDTO):
     verified_at: datetime | None
 
 
+class PublicationVerificationResponse(VerificationResponse):
+    claimed: bool = Field(
+        description="A workload sheet line claims this publication, so a reviewer checks it. "
+        "Until then its `pending` status means nothing to the lecturer."
+    )
+
+
 class VerificationQueueQuery(PageQuery):
     status: VerificationStatus = VerificationStatus.PENDING
 

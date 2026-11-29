@@ -54,3 +54,7 @@ class PublicationDAO(ABC):
     @abstractmethod
     def set_authors(self, publication_id: int, lecturer_ids: Sequence[UUID]) -> None:
         """Replace all authors; list position becomes author_order."""
+
+    @abstractmethod
+    def is_claimed(self, publication_id: int) -> bool:
+        """Whether any workload sheet line claims the publication."""
