@@ -115,11 +115,11 @@ export function CriteriaIndex({
           description={sameVersion && currentCode ? `ทุกรอบใช้เกณฑ์ฉบับ ${currentCode} เหมือนกัน` : undefined}
         >
           <ul className="divide-y divide-line-soft rounded-xl border border-line">
-            {others.map((round) => (
-              <li key={round.id}>
+            {others.map((round, index) => (
+              <li key={round.id} className="round-row" style={{ ['--i' as string]: index }}>
                 <Link
                   href={criteriaHref(round)}
-                  className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-surface-alt"
+                  className="group flex min-h-14 items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-alt"
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium text-ink">{round.name_th}</span>
@@ -129,7 +129,12 @@ export function CriteriaIndex({
                     </span>
                   </span>
                   <QuietStatus status={stateOf(round)} />
-                  <ChevronRight aria-hidden size={16} strokeWidth={1.75} className="shrink-0 text-ink-muted" />
+                  <ChevronRight
+                    aria-hidden
+                    size={16}
+                    strokeWidth={1.75}
+                    className="shrink-0 text-ink-muted transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover:translate-x-0.5"
+                  />
                 </Link>
               </li>
             ))}

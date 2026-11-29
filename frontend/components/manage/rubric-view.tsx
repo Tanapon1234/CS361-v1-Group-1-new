@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import type { ComponentProps } from 'react';
 
 import { itemRules } from '@/components/manage/rubric-summary';
 import { POSITION_LABEL, UNIT_LABEL, formatNumber } from '@/lib/backend/labels';
@@ -21,6 +22,14 @@ export function itemPoints(item: RubricItem, basePoints: number): { figure: stri
   return { figure: `${low}–${high}`, per, note: `${who}ให้ค่า` };
 }
 
+/**
+ * A same-page jump is a plain anchor so the browser sets `:target` (Link moves with pushState,
+ * which does not); a link to another page stays a Link.
+ */
+function Anchor({ href, ...props }: { href: string } & Omit<ComponentProps<'a'>, 'href'>) {
+  return href.startsWith('#') ? <a href={href} {...props} /> : <Link href={href} {...props} />;
+}
+
 /** The categories with their caps as thin bars, each row jumping to that category */
 export function CategoryCaps({
   categories,
@@ -32,9 +41,9 @@ export function CategoryCaps({
   const largest = Math.max(1, ...categories.map((category) => category.cap));
   return (
     <ul className="divide-y divide-line-soft border-y border-line-soft">
-      {categories.map((category) => (
+      {categories.map((category, index) => (
         <li key={category.id}>
-          <Link
+          <Anchor
             href={hrefFor(category)}
             className="group grid min-h-12 grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1.5 py-3 sm:grid-cols-[minmax(0,16rem)_1fr_auto]"
           >
@@ -47,15 +56,15 @@ export function CategoryCaps({
               className="col-span-2 col-start-1 row-start-2 h-1.5 overflow-hidden rounded-full bg-line-soft sm:col-span-1 sm:col-start-2 sm:row-start-1"
             >
               <span
-                className="block h-full rounded-full bg-ink-muted/60 transition-colors group-hover:bg-brand"
-                style={{ width: `${(category.cap / largest) * 100}%` }}
+                className="meter-fill block h-full rounded-full bg-ink-muted/60 transition-colors group-hover:bg-brand"
+                style={{ width: `${(category.cap / largest) * 100}%`, ['--d' as string]: `${index * 50}ms` }}
               />
             </span>
             <span className="col-start-2 row-start-1 text-right text-sm tabular-nums text-ink sm:col-start-3">
               {formatNumber(category.cap)}
               <span className="ml-1 text-xs text-ink-muted">คะแนน</span>
             </span>
-          </Link>
+          </Anchor>
         </li>
       ))}
     </ul>
@@ -117,8 +126,11 @@ function SectionBlock({ section, basePoints }: { section: RubricFormSection; bas
 /** One category of the criteria: its cap up top, then each clause with what its items are worth */
 export function CategoryBlock({ category, basePoints }: { category: RubricFormCategory; basePoints: number }) {
   return (
-    <section id={`category-${category.id}`} className="scroll-mt-24 border-t border-line pt-6 lg:scroll-mt-28">
-      <header className="flex items-end justify-between gap-4">
+    <section
+      id={`category-${category.id}`}
+      className="criteria-category scroll-mt-24 border-t border-line pt-6 lg:scroll-mt-28"
+    >
+      <header className="criteria-category-head relative isolate flex items-end justify-between gap-4">
         <h2 className="text-lg font-semibold text-ink">
           <span className="mr-2 tabular-nums text-ink-muted">หมวด {category.code}</span>
           {category.name_th}
