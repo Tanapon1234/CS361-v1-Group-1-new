@@ -36,6 +36,7 @@ import {
 import { ActionForm } from '@/components/manage/action-form';
 import { CsvImport } from '@/components/manage/csv-import';
 import { EntryFields } from '@/components/manage/entry-fields';
+import { ReviewCheck } from '@/components/manage/review-check';
 import { FormDialog } from '@/components/manage/form-dialog';
 import { FileUpload } from '@/components/manage/file-upload';
 import { ScoreRing } from '@/components/manage/next-task';
@@ -135,11 +136,11 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
   // nobody assigned, the department head may sign it (backend: SubmissionService)
   const step = WORKFLOW_STEP[submission.status];
   let signs = !!step && canSign(me, step.role, submission);
+  const myAssignments = canReview(me) && !isOwner ? await settle(listMyReviewAssignments()) : null;
+  const assignedToMe = !!myAssignments?.data?.items.some(
+    (item) => item.round_id === submission.round_id && item.reviewee_id === submission.lecturer_id
+  );
   if (step?.role === 'reviewer' && me) {
-    const myAssignments = canReview(me) ? await settle(listMyReviewAssignments()) : null;
-    const assignedToMe = !!myAssignments?.data?.items.some(
-      (item) => item.round_id === submission.round_id && item.reviewee_id === submission.lecturer_id
-    );
     const isHead = canSign(me, 'dept_chair', submission) && !isOwner;
     const anyReviewer = isHead
       ? await settle(
@@ -155,6 +156,9 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
   // still be fixed after the deadline); the backend applies the same rule
   const lock = ownerLockReason(round, submission.status);
   const editable = (isOwner || staffDrafts) && EDITABLE_STATUSES.includes(submission.status) && !lock;
+  // Someone checking this sheet (its assigned reviewer, or whoever signs the current step) only
+  // reads it: no export, and a tick per line to keep track of what they have gone through
+  const checking = !isOwner && (assignedToMe || signs);
 
   // The owner's publications to link a line to; titles of the ones already linked
   const myPublications = editable
@@ -236,10 +240,12 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
         actions={
           <div className="flex flex-wrap items-center gap-3">
             <StatusBadge status={submission.status} />
-            <a href={`/manage/submissions/${id}/export`} download className={secondaryButtonClass}>
-              <Download aria-hidden size={15} strokeWidth={1.75} />
-              Export
-            </a>
+            {checking ? null : (
+              <a href={`/manage/submissions/${id}/export`} download className={secondaryButtonClass}>
+                <Download aria-hidden size={15} strokeWidth={1.75} />
+                Export
+              </a>
+            )}
             {editable && form ? (
               <FormDialog
                 triggerLabel={
@@ -424,6 +430,11 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
                           >
                             <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                               <div className="min-w-0 flex-1 basis-60">
+                                {checking ? (
+                                  <div className="float-right -mt-2.5 ml-3">
+                                    <ReviewCheck sheetId={id} entryId={entry.id} />
+                                  </div>
+                                ) : null}
                                 <p className="text-xs text-ink-muted">
                                   {section?.code} {section?.name_th}
                                 </p>
