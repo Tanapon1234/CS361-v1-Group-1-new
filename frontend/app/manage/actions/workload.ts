@@ -13,6 +13,7 @@ import {
   type ActionState,
 } from '@/lib/backend/form';
 import { thaiOfferingMessage } from '@/lib/backend/offering-messages';
+import type { EntryBody, ImportOutcome } from '@/lib/import-rows';
 import type { FileInfo, UploadStart } from '@/components/manage/file-upload';
 import type { EvaluationRound, EvidenceUpload, Submission } from '@/types/backend';
 
@@ -230,4 +231,19 @@ export async function finishEvidenceUpload(
 
 export async function deleteEvidence(evidenceId: string): Promise<ActionState> {
   return attempt(() => backend('DELETE', `/evidence/${evidenceId}`), 'ลบไฟล์แล้ว');
+}
+
+/** Create the sheet lines the import preview marked ready, one request each, in file order */
+export async function importEntries(
+  submissionId: string,
+  rows: { line: number; body: EntryBody }[]
+): Promise<ImportOutcome[]> {
+  const outcomes: ImportOutcome[] = [];
+  for (const { line, body } of rows) {
+    const state = thaiOfferingMessage(
+      await attempt(() => backend('POST', `/submissions/${submissionId}/entries`, { body }), 'เพิ่มแล้ว')
+    );
+    outcomes.push({ line, ok: !!state?.ok, message: state?.message ?? '' });
+  }
+  return outcomes;
 }
