@@ -84,6 +84,7 @@ def test_teaching_offering_flow(api: TestClient) -> None:
     # --- create: the owner confirmed at once, staff of the department pending ---
     mine = ok(api.post(offerings, json=body, headers=lecturer_headers(owner)), 201)
     assert mine["confirmed_by_owner"] is True
+    assert mine["schedule"] == []
     ok(api.post(offerings, json=body, headers=lecturer_headers(owner)), 409)  # same term
     ok(api.post(offerings, json={**body, "term": 4}, headers=lecturer_headers(owner)), 422)
     drafted = ok(api.post(offerings, json={**body, "term": 2}, headers=staff_headers(staff)), 201)
@@ -91,6 +92,17 @@ def test_teaching_offering_flow(api: TestClient) -> None:
     assert drafted["entered_by"] == staff
     ok(api.post(offerings, json={**body, "term": 3}, headers=staff_headers(staff_elsewhere)), 403)
     ok(api.post(offerings, json={**body, "term": 3}, headers=lecturer_headers(plain)), 403)
+
+    # --- weekly schedule (#381): stored in weekday order, replaced as a whole, validated ---
+    mine_url = f"{API}/teaching-offerings/{mine['id']}"
+    tue = {"weekday": 2, "start": "13:30", "end": "15:00", "room": "LC5-S204"}
+    thu = {"weekday": 4, "start": "13:30", "end": "15:00", "room": None}
+    timed = ok(api.patch(mine_url, json={"schedule": [thu, tue]}, headers=lecturer_headers(owner)))
+    assert timed["schedule"] == [tue, thu]
+    assert ok(api.get(mine_url, headers=lecturer_headers(owner)))["schedule"] == [tue, thu]
+    backwards = {**tue, "start": "15:00", "end": "13:30"}
+    ok(api.patch(mine_url, json={"schedule": [backwards]}, headers=lecturer_headers(owner)), 422)
+    ok(api.patch(mine_url, json={"schedule": None}, headers=lecturer_headers(owner)), 422)
 
     # --- read ---
     listed = ok(api.get(offerings, headers=lecturer_headers(owner)))
@@ -110,7 +122,6 @@ def test_teaching_offering_flow(api: TestClient) -> None:
     assert changed["confirmed_by_owner"] is False
 
     # --- claim rules of a line ---
-    mine_url = f"{API}/teaching-offerings/{mine['id']}"
     line = {"item_id": item["id"], "teaching_offering_id": mine["id"]}
     first = ok(api.post(entries, json=line, headers=lecturer_headers(owner)), 201)
     assert first["teaching_offering_id"] == mine["id"]
