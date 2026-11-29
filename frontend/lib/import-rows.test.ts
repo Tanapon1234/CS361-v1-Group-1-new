@@ -8,6 +8,7 @@ import {
   entriesCsv,
   entriesTemplateCsv,
   offeringsCsv,
+  ownerRows,
   planEntries,
   planOfferings,
   readSchedule,
@@ -42,6 +43,9 @@ test('schedule: Thai and English weekdays, dots in times, a room, and a bad piec
   assert.equal(readSchedule('someday 9:00-10:00'), 'someday 9:00-10:00');
 });
 
+const A = { id: '4560fb71-df10-42d0-a6d1-cd879e73d3f2', name: 'อาจารย์ ก' };
+const B = { id: '0b1e2c3d-0000-4000-8000-000000000002', name: 'อาจารย์ ข' };
+
 const offering = (code: string, section: string | null, term = 1): TeachingOffering => ({
   id: code,
   lecturer_id: 'l',
@@ -68,7 +72,7 @@ test('offerings: ready, already there, repeated in the file, and broken rows', (
     '2568,1,CS361,1,Again,,,',
     'abc,4,,,,-1,x,someday',
   ].join('\n');
-  const { rows, missing } = planOfferings(csv, [offering('CS101', null)]);
+  const { rows, missing } = planOfferings(csv, [offering('CS101', null)], A);
   assert.deepEqual(missing, []);
   assert.deepEqual(
     rows.map((r) => r.state),
@@ -82,13 +86,13 @@ test('offerings: ready, already there, repeated in the file, and broken rows', (
 });
 
 test('offerings: field names work as headers too, and a missing required column stops the import', () => {
-  assert.equal(planOfferings('academic_year,term,course_code\n2568,2,CS1', []).rows[0].state, 'ready');
-  assert.deepEqual(planOfferings('ปีการศึกษา,รหัสวิชา\n2568,CS1', []).missing, ['ภาคเรียน']);
+  assert.equal(planOfferings('academic_year,term,course_code\n2568,2,CS1', [], A).rows[0].state, 'ready');
+  assert.deepEqual(planOfferings('ปีการศึกษา,รหัสวิชา\n2568,CS1', [], A).missing, ['ภาคเรียน']);
 });
 
 test('offerings: an export imports back as all already there, an offering without a term too', () => {
   const existing = [offering('CS361', '1'), offering('CS362', null, 2), { ...offering('CS100', '1'), term: null }];
-  const { rows } = planOfferings(offeringsCsv(existing), existing);
+  const { rows } = planOfferings(offeringsCsv(existing, A), existing, A);
   assert.deepEqual(
     rows.map((r) => r.state),
     ['exists', 'exists', 'exists'],
@@ -135,10 +139,10 @@ const form = {
 } as unknown as RubricForm;
 
 test('entries: template rows left blank are skipped, filled ones are checked against the rubric', () => {
-  const template = entriesTemplateCsv(form);
+  const template = entriesTemplateCsv(form, A);
   // the item that needs an amount comes with "amount=" ready to fill in
   assert.match(template, /ทุนวิจัย,,,,,,,,,amount=\r\n/);
-  const plain = planEntries(template, form, []);
+  const plain = planEntries(template, form, [], A);
   assert.deepEqual(
     plain.rows.map((r) => r.state),
     ['skip', 'skip'],
@@ -154,7 +158,7 @@ test('entries: template rows left blank are skipped, filled ones are checked aga
     '110,1,ทุน C,50,"amount=1,200"',
     '100,0,,120,{bad',
   ].join('\n');
-  const { rows } = planEntries(csv, form, []);
+  const { rows } = planEntries(csv, form, [], A);
   assert.deepEqual(
     rows.map((r) => r.state),
     ['ready', 'error', 'error', 'error', 'ready', 'ready', 'error'],
@@ -181,7 +185,7 @@ test('entries: the item rules the backend checks show in the preview', () => {
     '100,1,120,50,hours=45; extra=1',
     '100,1,40,,hours=45',
   ].join('\n');
-  const { rows } = planEntries(csv, tiered, []);
+  const { rows } = planEntries(csv, tiered, [], A);
   assert.deepEqual(
     rows.map((r) => r.state),
     ['error', 'error', 'ready'],
@@ -204,9 +208,57 @@ test('entries: an export imports back as all already there', () => {
     note: null,
     details: null,
   } as unknown as Entry;
-  const { rows } = planEntries(entriesCsv(form, [entry]), form, [entry]);
+  const { rows } = planEntries(entriesCsv(form, [entry], A, { id: 's1', round: 'รอบ 2568' }), form, [entry], A);
   assert.deepEqual(
     rows.map((r) => r.state),
     ['exists'],
   );
+});
+
+test('owner: an export names its lecturer above the header, and the import checks it', () => {
+  const file = offeringsCsv([offering('CS361', '1')], A);
+  assert.deepEqual(parseCsv(file).slice(0, 2), [
+    ['#อาจารย์', A.name, A.id],
+    ['ปีการศึกษา', 'ภาคเรียน', 'รหัสวิชา', 'ตอนเรียน', 'ชื่อวิชา', 'จำนวนนักศึกษา', 'หน่วยกิตสอน', 'ตารางเวลา'],
+  ]);
+
+  const own = planOfferings(file, [], A);
+  assert.deepEqual(own.fileOwner, A);
+  assert.equal(own.wrongOwner, false);
+  // line numbers count the metadata row, as the spreadsheet shows them
+  assert.deepEqual(
+    own.rows.map((r) => [r.line, r.state]),
+    [[3, 'ready']],
+  );
+
+  const other = planOfferings(file, [], B);
+  assert.equal(other.wrongOwner, true);
+  assert.deepEqual(other.fileOwner, A);
+  assert.deepEqual(other.rows, []);
+});
+
+test('owner: a sheet file carries the sheet row too; Excel padding and upper-case ids still match', () => {
+  const sheet = entriesTemplateCsv(form, A, { id: 's1', round: 'รอบ 2568' });
+  assert.deepEqual(parseCsv(sheet)[1], ['#ใบภาระงาน', 'รอบ 2568', 's1']);
+  assert.equal(planEntries(sheet, form, [], B).wrongOwner, true);
+
+  const padded = toCsv([
+    [...ownerRows({ ...A, id: A.id.toUpperCase() })[0], '', ''],
+    ['รหัสข้อ', 'จำนวน'],
+    [100, 1],
+  ]);
+  const plan = planEntries(padded, form, [], A);
+  assert.equal(plan.wrongOwner, false);
+  assert.deepEqual(
+    plan.rows.map((r) => r.state),
+    ['ready'],
+  );
+});
+
+test('owner: a file with no metadata names no one and still imports', () => {
+  const plan = planEntries('รหัสข้อ,จำนวน\n100,1', form, [], B);
+  assert.equal(plan.fileOwner, null);
+  assert.equal(plan.wrongOwner, false);
+  assert.equal(plan.rows[0].line, 2);
+  assert.equal(plan.rows[0].state, 'ready');
 });

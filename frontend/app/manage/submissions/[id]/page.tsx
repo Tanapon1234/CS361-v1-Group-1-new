@@ -256,6 +256,7 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
                   noun="รายการ"
                   columns="รหัสข้อ, จำนวน, ชื่อเรื่อง, สัดส่วนการมีส่วนร่วม (%), รหัสวิชา, ตอนเรียน, จำนวนนักศึกษา, หน่วยกิต, หมายเหตุ ไฟล์ตัวอย่างมีทุกข้อของเกณฑ์ กรอกจำนวนเฉพาะข้อที่มี ข้อที่เว้นจำนวนไว้จะถูกข้าม"
                   templateHref={`/manage/submissions/${id}/export?template=1`}
+                  owner={{ id: submission.lecturer_id, name: owner?.name_th ?? 'อาจารย์' }}
                   source={{
                     kind: 'entries',
                     form,
