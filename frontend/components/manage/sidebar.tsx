@@ -34,6 +34,8 @@ export interface SidebarAccess {
   admin: boolean;
   /** Plain lecturer: a shorter menu about their own data only */
   lecturerOnly: boolean;
+  /** Department staff: only the lecturers' teaching data and sheets, and their own profile */
+  staffOnly: boolean;
   /** Own lecturer id, for the "my profile" link */
   selfId: string | null;
 }
@@ -66,9 +68,7 @@ function fullGroups(selfId: string | null): Group[] {
         { href: '/manage/submissions', label: 'ใบภาระงาน', icon: FileText },
         { href: '/manage/summary', label: 'สรุปภาระงานของฉัน', icon: ChartColumn },
         { href: '/manage/teaching-offerings', label: 'รายวิชาที่ฉันสอน', icon: BookOpen },
-        ...(selfId
-          ? [{ href: `/manage/lecturers/${selfId}`, label: 'โปรไฟล์ของฉัน', icon: CircleUserRound }]
-          : []),
+        ...(selfId ? [{ href: `/manage/lecturers/${selfId}`, label: 'โปรไฟล์ของฉัน', icon: CircleUserRound }] : []),
       ],
     },
     {
@@ -116,6 +116,24 @@ function fullGroups(selfId: string | null): Group[] {
   ];
 }
 
+/** What department staff see: they help lecturers enter data and take it on, no work of their own */
+function staffGroups(selfId: string | null): Group[] {
+  return [
+    {
+      title: 'งานเจ้าหน้าที่',
+      items: [
+        { href: '/manage/teaching-offerings', label: 'รายวิชาที่สอน', icon: BookOpen },
+        { href: '/manage/submissions', label: 'ใบภาระงานอาจารย์', icon: FileText },
+        { href: '/manage/rounds', label: 'รอบประเมิน', icon: CalendarRange, alsoActiveOn: ['/manage/rubrics'] },
+      ],
+    },
+    {
+      title: 'ข้อมูลของฉัน',
+      items: selfId ? [{ href: `/manage/lecturers/${selfId}`, label: 'โปรไฟล์ของฉัน', icon: CircleUserRound }] : [],
+    },
+  ];
+}
+
 /** What a plain lecturer sees: their own sheets, profile and works; nothing about others */
 function lecturerGroups(selfId: string | null): Group[] {
   return [
@@ -132,9 +150,7 @@ function lecturerGroups(selfId: string | null): Group[] {
     {
       title: 'ข้อมูลของฉัน',
       items: [
-        ...(selfId
-          ? [{ href: `/manage/lecturers/${selfId}`, label: 'โปรไฟล์ของฉัน', icon: CircleUserRound }]
-          : []),
+        ...(selfId ? [{ href: `/manage/lecturers/${selfId}`, label: 'โปรไฟล์ของฉัน', icon: CircleUserRound }] : []),
         { href: '/manage/publications', label: 'ผลงานตีพิมพ์ของฉัน', icon: ScrollText },
       ],
     },
@@ -154,8 +170,7 @@ function activeHref(groups: Group[], pathname: string): string | null {
   let best: { href: string; length: number } | null = null;
   for (const item of groups.flatMap((group) => group.items)) {
     for (const path of [item.href, ...(item.alsoActiveOn ?? [])]) {
-      const matches =
-        path === '/manage' ? pathname === path : pathname === path || pathname.startsWith(`${path}/`);
+      const matches = path === '/manage' ? pathname === path : pathname === path || pathname.startsWith(`${path}/`);
       if (matches && (!best || path.length > best.length)) best = { href: item.href, length: path.length };
     }
   }
@@ -208,7 +223,11 @@ function NavGroups({
 }
 
 export function ManageSidebar({ access }: { access: SidebarAccess }) {
-  const source = access.lecturerOnly ? lecturerGroups(access.selfId) : fullGroups(access.selfId);
+  const source = access.staffOnly
+    ? staffGroups(access.selfId)
+    : access.lecturerOnly
+      ? lecturerGroups(access.selfId)
+      : fullGroups(access.selfId);
   const groups = source
     .map((group) => ({ ...group, items: group.items.filter((item) => !item.needs || access[item.needs]) }))
     .filter((group) => group.items.length > 0);

@@ -28,7 +28,7 @@ import {
   secondaryButtonClass,
   withQuery,
 } from '@/components/manage/ui';
-import { hasRole, isAdmin, isLecturerOnly } from '@/lib/auth/permissions';
+import { hasRole, isAdmin, isLecturerOnly, isStaffOnly } from '@/lib/auth/permissions';
 import { getLecturer, listLecturers, listRounds, listTeachingOfferings, MAX_PAGE, settle } from '@/lib/backend/api';
 import { getCurrentUser } from '@/lib/backend/client';
 import { TERM_LABEL, formatNumber } from '@/lib/backend/labels';
@@ -72,12 +72,23 @@ export default async function TeachingOfferingsPage({
   const ownId = me.lecturer.lecturer_id;
   // A plain lecturer sees their own; staff, executive and admin may look at another lecturer
   const picked = typeof params.lecturer === 'string' && UUID.test(params.lecturer) ? params.lecturer : null;
-  const lecturerId = isLecturerOnly(me) ? ownId : (picked ?? ownId);
+  // Staff teach nothing themselves: they pick a lecturer of their own department, the first by default
+  const staff = isStaffOnly(me);
+  const staffLecturers = staff
+    ? (
+        await listLecturers({ department_id: me.lecturer.department_id ?? undefined, is_active: true, limit: MAX_PAGE })
+      ).items.filter((lecturer) => lecturer.lecturer_id !== ownId)
+    : null;
+  const lecturerId = isLecturerOnly(me) ? ownId : (picked ?? staffLecturers?.[0]?.lecturer_id ?? ownId);
   const isOwner = lecturerId === ownId;
 
   const [owner, lecturers, rounds, result] = await Promise.all([
     isOwner ? Promise.resolve(me.lecturer) : getLecturer(lecturerId),
-    isLecturerOnly(me) ? Promise.resolve(null) : listLecturers({ limit: MAX_PAGE }),
+    staffLecturers
+      ? Promise.resolve({ items: staffLecturers })
+      : isLecturerOnly(me)
+        ? Promise.resolve(null)
+        : listLecturers({ limit: MAX_PAGE }),
     listRounds(),
     settle(listTeachingOfferings(lecturerId)),
   ]);
@@ -88,7 +99,7 @@ export default async function TeachingOfferingsPage({
   const groups = termGroups(result.data?.items ?? []);
   const current = pickTerm(groups, param(params.term));
   const latestYear = Math.max(0, ...rounds.items.map((round) => round.academic_year)) || undefined;
-  const lecturerQuery = picked && !isOwner ? picked : undefined;
+  const lecturerQuery = !isOwner ? lecturerId : undefined;
 
   const week = current ? timetableOf(current.items) : null;
   const untimed = current ? current.items.filter((offering) => offering.schedule.length === 0).length : 0;

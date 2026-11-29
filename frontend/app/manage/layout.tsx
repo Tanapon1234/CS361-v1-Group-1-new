@@ -7,7 +7,14 @@ import { signOut } from '@/app/manage/actions/session';
 import { ManageSidebar } from '@/components/manage/sidebar';
 import { secondaryButtonClass } from '@/components/manage/ui';
 import { cognitoEnabled } from '@/lib/auth/cognito';
-import { canOpenReviewPage, isAdmin, isExecutive, isLecturerOnly, mayAssess } from '@/lib/auth/permissions';
+import {
+  canOpenReviewPage,
+  isAdmin,
+  isExecutive,
+  isLecturerOnly,
+  isStaffOnly,
+  mayAssess,
+} from '@/lib/auth/permissions';
 import { BackendError, getCurrentUser } from '@/lib/backend/client';
 import { ROLE_LABEL } from '@/lib/backend/labels';
 import type { Me } from '@/types/backend';
@@ -39,8 +46,7 @@ async function CurrentUserBar() {
             <span className="text-brand">{problem}</span>
           ) : me ? (
             <>
-              {cognito ? 'เข้าสู่ระบบในชื่อ' : 'กำลังใช้งานในชื่อ'}{' '}
-              <strong className="text-ink">{me.lecturer.name_th}</strong>
+              {cognito ? 'เข้าสู่ระบบในชื่อ' : 'กำลังใช้งานในชื่อ'} <strong className="text-ink">{me.lecturer.name_th}</strong>
               {roles.length ? <span> · {roles.join(', ')}</span> : null}
             </>
           ) : cognito ? (
@@ -96,6 +102,7 @@ export default async function ManageLayout({ children }: { children: ReactNode }
               executive: isExecutive(me),
               admin: isAdmin(me),
               lecturerOnly: isLecturerOnly(me),
+              staffOnly: isStaffOnly(me),
               selfId: me?.lecturer.lecturer_id ?? null,
             }}
           />

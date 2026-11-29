@@ -1,12 +1,13 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 
 import { Notice, PageHeader, Section, buttonClass, linkClass } from '@/components/manage/ui';
 import { RoundChart, RoundChartLegend } from '@/components/manage/round-chart';
 import { RoundOverview } from '@/components/manage/round-overview';
-import { canCreateSubmission } from '@/lib/auth/permissions';
+import { canCreateSubmission, isStaffOnly } from '@/lib/auth/permissions';
 import { getLecturerWork, getMe, listRoundsWithState, listSubmissions, settle } from '@/lib/backend/api';
-import { currentLecturerId } from '@/lib/backend/client';
+import { currentLecturerId, getCurrentUser } from '@/lib/backend/client';
 import {
   POSITION_LABEL,
   SIGNER_ROLE_LABEL,
@@ -29,6 +30,8 @@ export default async function ManageHomePage() {
       </div>
     );
   }
+  // Staff have no work of their own to overview: their page is the lecturers' teaching data
+  if (isStaffOnly(await getCurrentUser())) redirect('/manage/teaching-offerings');
 
   const [me, mine, rounds, work] = await Promise.all([
     getMe(),
