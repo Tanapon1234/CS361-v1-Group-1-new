@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import { ExternalLink, FileText, UserRound } from 'lucide-react';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 
 import { deleteLecturerFile, finishLecturerFileUpload, startLecturerFileUpload } from '@/app/manage/actions/academic';
 import { ActionForm } from '@/components/manage/action-form';
@@ -12,6 +12,7 @@ import { keepToSelf } from '@/lib/auth/guards';
 import { canEditLecturer } from '@/lib/auth/permissions';
 import { getLecturer } from '@/lib/backend/api';
 import { backendOrNull, getCurrentUser } from '@/lib/backend/client';
+import { isStaffAccount } from '@/lib/staff-account';
 import type { FileDownload } from '@/types/backend';
 
 export const metadata: Metadata = { title: 'รูปและ CV' };
@@ -30,6 +31,8 @@ export default async function LecturerFilesPage({ params }: { params: Promise<{ 
   const { id } = await params;
   await keepToSelf(id);
   const [lecturer, me] = await Promise.all([getLecturer(id), getCurrentUser()]);
+  // department staff have no academic data, photo or CV
+  if (await isStaffAccount(id, me)) redirect(`/manage/lecturers/${id}`);
   if (!lecturer) notFound();
   const editable = canEditLecturer(me, id);
   // Only whether a CV is there: signing its URL costs no S3 call. undefined = could not tell

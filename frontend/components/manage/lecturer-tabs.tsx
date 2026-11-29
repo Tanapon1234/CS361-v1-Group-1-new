@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Tabs } from '@/components/manage/ui';
 import { listDepartments } from '@/lib/backend/api';
 import { getCurrentUser } from '@/lib/backend/client';
+import { isStaffAccount } from '@/lib/staff-account';
 import type { Lecturer } from '@/types/backend';
 
 /** The lecturer's photo, or a quiet placeholder when none is uploaded */
@@ -33,6 +34,8 @@ export async function LecturerHeader({ lecturer, current }: { lecturer: Lecturer
   const [departments, me] = await Promise.all([listDepartments(), getCurrentUser()]);
   // Your own profile is reached from the sidebar, not from the list, so it has no way back to the list
   const own = me?.lecturer.lecturer_id === lecturer.lecturer_id;
+  // Department staff have no academic data, photo or CV: their profile is the one page
+  const staff = await isStaffAccount(lecturer.lecturer_id, me);
   const department = departments.items.find((d) => d.id === lecturer.department_id);
   const affiliation = [lecturer.rank, department ? `สาขา${department.name_th}` : null].filter(Boolean).join(' · ');
   const phone = [lecturer.phone, lecturer.phone_extension ? `ต่อ ${lecturer.phone_extension}` : null]
@@ -85,14 +88,16 @@ export async function LecturerHeader({ lecturer, current }: { lecturer: Lecturer
           ))}
         </ul>
       </header>
-      <Tabs
-        current={current}
-        items={[
-          { href: base, label: 'ข้อมูลและตำแหน่ง' },
-          { href: `${base}/academic`, label: 'ข้อมูลวิชาการ' },
-          { href: `${base}/files`, label: 'รูปและ CV' },
-        ]}
-      />
+      {staff ? null : (
+        <Tabs
+          current={current}
+          items={[
+            { href: base, label: 'ข้อมูลและตำแหน่ง' },
+            { href: `${base}/academic`, label: 'ข้อมูลวิชาการ' },
+            { href: `${base}/files`, label: 'รูปและ CV' },
+          ]}
+        />
+      )}
     </>
   );
 }
