@@ -1,5 +1,6 @@
 """Submission rules with mocked DAOs: creating, the approval workflow, rank mapping."""
 
+from datetime import UTC, datetime
 from decimal import Decimal
 from unittest.mock import MagicMock, create_autospec
 from uuid import uuid4
@@ -30,9 +31,12 @@ from app.v3.storage.object_storage import ObjectStorage
 
 @pytest.fixture
 def daos() -> dict[str, MagicMock]:
+    round_dao = create_autospec(EvaluationRoundDAO, instance=True)
+    # An open round without a deadline unless a test says otherwise
+    round_dao.get_by_id.return_value = EvaluationRound(id=1, is_open=True)
     return {
         "submission": create_autospec(SubmissionDAO, instance=True),
-        "round": create_autospec(EvaluationRoundDAO, instance=True),
+        "round": round_dao,
         "lecturer": create_autospec(LecturerDAO, instance=True),
         "evidence": create_autospec(EvidenceDAO, instance=True),
         "keeper": create_autospec(ScoreKeeper, instance=True),
@@ -130,7 +134,7 @@ def test_create_submission_needs_an_open_round(
     daos["lecturer"].get_by_id.return_value = owner
     daos["round"].get_by_id.return_value = EvaluationRound(id=1, is_open=False)
 
-    with pytest.raises(ConflictError, match="not open"):
+    with pytest.raises(ConflictError, match="ปิดแล้ว"):
         service.create_submission(
             owner.lecturer_id, plain_actor(owner), SubmissionCreateRequest(round_id=1)
         )
@@ -475,3 +479,88 @@ def test_a_closed_round_sheet_is_view_only(
             current.id, reviewer_of(owner), ApprovalCreateRequest(decision=decision, comment="x")
         )
     assert current.status is SubmissionStatus.SUBMITTED
+
+
+PAST = datetime(2020, 1, 1, tzinfo=UTC)
+
+
+def test_no_new_sheet_after_the_deadline(
+    service: SubmissionService, daos: dict[str, MagicMock]
+) -> None:
+    owner = lecturer()
+    daos["lecturer"].get_by_id.return_value = owner
+    daos["round"].get_by_id.return_value = EvaluationRound(id=1, is_open=True, submit_due_at=PAST)
+
+    with pytest.raises(ConflictError, match="เลยกำหนดส่ง"):
+        service.create_submission(
+            owner.lecturer_id, plain_actor(owner), SubmissionCreateRequest(round_id=1)
+        )
+    daos["submission"].add.assert_not_called()
+
+
+def test_a_draft_cannot_be_sent_after_the_deadline(
+    service: SubmissionService, daos: dict[str, MagicMock]
+) -> None:
+    owner = lecturer()
+    current = submission(SubmissionStatus.DRAFT, owner)
+    daos["submission"].get_by_id.return_value = current
+    daos["lecturer"].get_by_id.return_value = owner
+    daos["round"].get_by_id.return_value = EvaluationRound(id=1, is_open=True, submit_due_at=PAST)
+
+    with pytest.raises(ConflictError, match="เลยกำหนดส่ง"):
+        service.create_approval(
+            current.id,
+            plain_actor(owner),
+            ApprovalCreateRequest(decision=ApprovalDecision.APPROVED),
+        )
+    assert current.status is SubmissionStatus.DRAFT
+
+
+def test_a_returned_sheet_can_be_sent_again_after_the_deadline(
+    service: SubmissionService, daos: dict[str, MagicMock]
+) -> None:
+    owner = lecturer()
+    current = submission(SubmissionStatus.RETURNED, owner)
+    daos["submission"].get_by_id.return_value = current
+    daos["lecturer"].get_by_id.return_value = owner
+    daos["round"].get_by_id.return_value = EvaluationRound(id=1, is_open=True, submit_due_at=PAST)
+
+    service.create_approval(
+        current.id, plain_actor(owner), ApprovalCreateRequest(decision=ApprovalDecision.APPROVED)
+    )
+
+    assert current.status is SubmissionStatus.SUBMITTED
+
+
+def test_the_owner_cannot_pull_back_after_the_deadline(
+    service: SubmissionService, daos: dict[str, MagicMock]
+) -> None:
+    owner = lecturer()
+    current = submission(SubmissionStatus.SUBMITTED, owner)
+    daos["submission"].get_by_id.return_value = current
+    daos["lecturer"].get_by_id.return_value = owner
+    daos["round"].get_by_id.return_value = EvaluationRound(id=1, is_open=True, submit_due_at=PAST)
+
+    with pytest.raises(ConflictError, match="เลยกำหนดส่ง"):
+        service.create_approval(
+            current.id,
+            plain_actor(owner),
+            ApprovalCreateRequest(decision=ApprovalDecision.RETURNED),
+        )
+    assert current.status is SubmissionStatus.SUBMITTED
+
+
+def test_the_reviewer_still_signs_after_the_deadline(
+    service: SubmissionService, daos: dict[str, MagicMock]
+) -> None:
+    owner = lecturer()
+    current = submission(SubmissionStatus.SUBMITTED, owner)
+    daos["submission"].get_by_id.return_value = current
+    daos["lecturer"].get_by_id.return_value = owner
+    daos["round"].get_by_id.return_value = EvaluationRound(id=1, is_open=True, submit_due_at=PAST)
+
+    service.create_approval(
+        current.id, reviewer_of(owner), ApprovalCreateRequest(decision=ApprovalDecision.APPROVED)
+    )
+
+    assert current.status is SubmissionStatus.ASSESSING

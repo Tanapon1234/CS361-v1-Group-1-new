@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { ownerLockReason } from '@/lib/round-lock';
 import Link from 'next/link';
 
 import { createEntry, createSubmission, withdrawSubmission } from '@/app/manage/actions/workload';
@@ -72,7 +73,9 @@ export default async function LecturerWorkPage({
   const mySheets = own ? (await listSubmissions({ lecturer_id: own })).items : [];
   const addRound = own && addRoundId ? await getRound(addRoundId) : null;
   const addSheet = addRound ? mySheets.find((item) => item.round_id === addRound.id) ?? null : null;
-  const addEditable = !!addSheet && EDITABLE_STATUSES.includes(addSheet.status);
+  // Past the round's deadline or once it closes, only a returned sheet still takes work
+  const addLock = addRound ? ownerLockReason(addRound, addSheet?.status ?? null) : null;
+  const addEditable = !!addSheet && EDITABLE_STATUSES.includes(addSheet.status) && !addLock;
   // The rubric of that round's version, to pick the item and show which fields it needs
   const addForm = addRound && addEditable ? await getRubricForm(addRound.rubric_version_id) : null;
   const myPublications = own && addForm ? (await listMyPublications(own, { limit: MAX_PAGE })).items : [];
@@ -223,7 +226,7 @@ export default async function LecturerWorkPage({
                     <EntryFields form={addForm} publications={myPublications} />
                   </ActionForm>
                 </>
-              ) : addSheet && addSheet.status === 'submitted' ? (
+              ) : addSheet && addSheet.status === 'submitted' && !addLock ? (
                 <div className="space-y-3">
                   <Notice>
                     ใบของคุณในรอบนี้ส่งแล้ว และยังไม่มีใครรับเรื่อง ถ้าอยากเพิ่มหรือแก้รายการ ถอนใบกลับมาแก้ได้
@@ -237,12 +240,14 @@ export default async function LecturerWorkPage({
                     action={withdrawSubmission.bind(null, addSheet.id)}
                   />
                 </div>
+              ) : addSheet && addLock ? (
+                <Notice>{addLock}</Notice>
               ) : addSheet ? (
                 <Notice>
                   ใบของคุณในรอบนี้อยู่ระหว่างตรวจสอบหรืออนุมัติแล้ว แก้รายการไม่ได้ ถ้าต้องแก้
                   ให้เจ้าหน้าที่หรือผู้อนุมัติตีกลับใบก่อน
                 </Notice>
-              ) : addRound.is_open ? (
+              ) : !addLock ? (
                 <ActionForm action={createSubmission} submitLabel="สร้างใบภาระงานของฉันในรอบนี้">
                   <input type="hidden" name="round_id" value={addRound.id} />
                   <p className="mb-2 text-sm text-ink-muted">
@@ -250,7 +255,7 @@ export default async function LecturerWorkPage({
                   </p>
                 </ActionForm>
               ) : (
-                <Notice>รอบนี้ปิดแล้วและคุณไม่มีใบ จึงกรอกงานเพิ่มไม่ได้</Notice>
+                <Notice>{addLock}</Notice>
               )}
             </div>
           )}

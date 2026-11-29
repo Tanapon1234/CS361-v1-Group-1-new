@@ -36,6 +36,7 @@ import { FormDialog } from '@/components/manage/form-dialog';
 import { FileUpload } from '@/components/manage/file-upload';
 import { ScoreRing } from '@/components/manage/next-task';
 import { SheetTrack } from '@/components/manage/round-sheet-list';
+import { ownerLockReason } from '@/lib/round-lock';
 import { SheetCategory } from '@/components/manage/sheet-category';
 import {
   Badge,
@@ -145,7 +146,10 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
   // Staff in the same department may draft entries too, pending the owner's confirmation (V4)
   const staffDrafts =
     hasRole(me, 'staff') && me?.lecturer.department_id === submission.department_snapshot;
-  const editable = (isOwner || staffDrafts) && EDITABLE_STATUSES.includes(submission.status);
+  // The owner's work stops when the round closes or passes its deadline (a returned sheet may
+  // still be fixed after the deadline); the backend applies the same rule
+  const lock = ownerLockReason(round, submission.status);
+  const editable = (isOwner || staffDrafts) && EDITABLE_STATUSES.includes(submission.status) && !lock;
 
   // The owner's publications to link a line to; titles of the ones already linked
   const myPublications = editable
@@ -293,7 +297,11 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
       >
         <div className="space-y-3">
           {!editable ? (
-            <Notice>ใบอยู่ในสถานะที่แก้รายการไม่ได้ (แก้ได้เฉพาะตอนเป็นร่างหรือถูกตีกลับ)</Notice>
+            <Notice>
+              {lock && EDITABLE_STATUSES.includes(submission.status)
+                ? lock
+                : 'ใบอยู่ในสถานะที่แก้รายการไม่ได้ (แก้ได้เฉพาะตอนเป็นร่างหรือถูกตีกลับ)'}
+            </Notice>
           ) : null}
           <ul className="space-y-3">
             {form.categories.map((category) => {
@@ -506,10 +514,10 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
                               ) : null}
                             </div>
 
-                            {(isOwner && !entry.confirmed_by_owner && EDITABLE_STATUSES.includes(submission.status)) ||
+                            {(isOwner && !entry.confirmed_by_owner && EDITABLE_STATUSES.includes(submission.status) && !lock) ||
                             editable ? (
                               <div className="mt-3 flex flex-wrap items-start gap-3 border-t border-line-soft pt-3">
-                                {isOwner && !entry.confirmed_by_owner && EDITABLE_STATUSES.includes(submission.status) ? (
+                                {isOwner && !entry.confirmed_by_owner && EDITABLE_STATUSES.includes(submission.status) && !lock ? (
                                   <ActionForm
                                     inline
                                     submitLabel={
@@ -578,7 +586,7 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
 
       <Section title="การส่งและการอนุมัติ" description="ใบเดินจากเจ้าของ ไปผู้ตรวจ หัวหน้าสาขา แล้วส่งต่อคณะ">
         <div className="space-y-6">
-          {isOwner && submission.status === 'submitted' && !roundClosed ? (
+          {isOwner && submission.status === 'submitted' && !ownerLockReason(round, 'submitted') ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface-alt p-4">
               <p className="flex items-start gap-2.5 text-sm text-ink">
                 <Hourglass aria-hidden size={18} strokeWidth={1.75} className="mt-0.5 shrink-0 text-sky-700" />
@@ -601,6 +609,8 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
 
           {step && roundClosed ? (
             <Notice>รอบประเมินนี้ปิดแล้ว ใบนี้ดูได้อย่างเดียว</Notice>
+          ) : step && step.role === 'performer' && lock && signs ? (
+            <Notice>{lock}</Notice>
           ) : step && !signs ? (
             <p className="flex items-center gap-2.5 rounded-xl border border-line bg-surface-alt px-4 py-3 text-sm text-ink">
               <Hourglass aria-hidden size={18} strokeWidth={1.75} className="shrink-0 text-ink-muted" />

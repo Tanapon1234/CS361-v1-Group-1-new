@@ -48,7 +48,7 @@ from app.v3.services.access import (
 from app.v3.services.db_errors import is_unique_violation
 from app.v3.services.score_keeper import ScoreKeeper
 from app.v3.services.scoring import ZERO
-from app.v3.services.workflow import STEPS
+from app.v3.services.workflow import STEPS, owner_lock_reason
 from app.v3.storage.object_storage import ObjectStorage
 
 WITHDRAWN_COMMENT = "เจ้าของถอนใบกลับมาแก้ไข"
@@ -139,8 +139,9 @@ class SubmissionService:
         evaluation_round = self.round_dao.get_by_id(data.round_id)
         if evaluation_round is None:
             raise BadRequestError("Evaluation round not found")
-        if not evaluation_round.is_open:
-            raise ConflictError("The evaluation round is not open")
+        reason = owner_lock_reason(evaluation_round, None)
+        if reason:
+            raise ConflictError(reason)
         if lecturer.department_id is None:
             raise BadRequestError("Set the lecturer's department before creating a submission")
         if self.submission_dao.get_by_round_and_lecturer(data.round_id, actor_id) is not None:
@@ -275,6 +276,12 @@ class SubmissionService:
             and can_sign(actor, submission, SignerRole.PERFORMER)
         )
         signing_role = SignerRole.PERFORMER if withdraws else step.role
+        # Sending a draft or pulling a sent sheet back is the owner's work: it stops at the
+        # deadline. Re-sending a returned sheet does not (owner_lock_reason).
+        if signing_role is SignerRole.PERFORMER:
+            reason = owner_lock_reason(evaluation_round, submission.status)
+            if reason:
+                raise ConflictError(reason)
         if not withdraws:
             self._require_step_signer(actor, submission, step.role)
 

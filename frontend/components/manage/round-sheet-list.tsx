@@ -5,6 +5,7 @@ import { createSubmission } from '@/app/manage/actions/workload';
 import { ActionForm } from '@/components/manage/action-form';
 import { FocusMark, FocusRow, FocusTitle } from '@/components/manage/round-focus';
 import type { RoundStatus } from '@/components/manage/round-status';
+import { ownerLockReason } from '@/lib/round-lock';
 import { EmptyNote, buttonClass, linkClass, secondaryButtonClass } from '@/components/manage/ui';
 import { SUBMISSION_STATUS_LABEL, formatDate, formatScore } from '@/lib/backend/labels';
 import type { EvaluationRound, Submission, SubmissionStatus } from '@/types/backend';
@@ -205,7 +206,9 @@ export function RoundSheetList({
     <ul className="divide-y divide-line border-y border-line">
       {visible.map(({ round, state }, index) => {
         const submission = mineByRound.get(round.id);
-        const needsAction = submission?.status === 'draft' || submission?.status === 'returned';
+        // Past the deadline or closed, only a returned sheet still takes work (lib/round-lock)
+        const locked = !!ownerLockReason(round, submission?.status ?? null);
+        const needsAction = (submission?.status === 'draft' || submission?.status === 'returned') && !locked;
         return (
           <FocusRow
             key={round.id}
@@ -240,10 +243,10 @@ export function RoundSheetList({
                   href={`/manage/submissions/${submission.id}`}
                   className={`${needsAction ? buttonClass : secondaryButtonClass} w-full gap-2 whitespace-nowrap md:w-auto`}
                 >
-                  {submission.status === 'draft' ? 'กรอกต่อ' : submission.status === 'returned' ? 'แก้ไขใบ' : 'เปิดใบ'}
+                  {!needsAction ? 'เปิดใบ' : submission.status === 'draft' ? 'กรอกต่อ' : 'แก้ไขใบ'}
                   <ArrowRight aria-hidden size={16} strokeWidth={1.75} />
                 </Link>
-              ) : mayCreate && state !== 'closed' ? (
+              ) : mayCreate && !locked ? (
                 // Starting a sheet is not urgent, so it stays a quiet button; red is kept
                 // for the sheet that is waiting on me (กรอกต่อ, แก้ไขใบ)
                 <ActionForm inline variant="secondary" action={createSubmission} submitLabel="เริ่มกรอก">

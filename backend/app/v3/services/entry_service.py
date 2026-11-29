@@ -37,7 +37,7 @@ from app.v3.services.access import require_owner, require_view_submission
 from app.v3.services.db_errors import is_unique_violation
 from app.v3.services.score_keeper import Rubric, ScoreKeeper
 from app.v3.services.scoring import ENTRY_COLUMNS, validate_entry
-from app.v3.services.workflow import EDITABLE_STATUSES
+from app.v3.services.workflow import EDITABLE_STATUSES, owner_lock_reason
 from app.v3.storage.object_storage import ObjectStorage
 
 
@@ -141,6 +141,7 @@ class EntryService:
         require_owner(actor.lecturer_id, submission)
         if submission.status not in EDITABLE_STATUSES:
             raise ConflictError(f"The submission is {submission.status} and can no longer change")
+        self._require_round_takes_work(submission)
         entry = self.submission_dao.update(entry, {"confirmed_by_owner": True})
         return EntryResponse.model_validate(entry)
 
@@ -273,4 +274,11 @@ class EntryService:
             require_owner(actor.lecturer_id, submission)
         if submission.status not in EDITABLE_STATUSES:
             raise ConflictError(f"The submission is {submission.status} and can no longer change")
+        self._require_round_takes_work(submission)
         return submission
+
+    def _require_round_takes_work(self, submission: Submission) -> None:
+        """Entries change only while the round takes work (workflow.owner_lock_reason)"""
+        reason = owner_lock_reason(self.round_dao.get_by_id(submission.round_id), submission.status)
+        if reason:
+            raise ConflictError(reason)
