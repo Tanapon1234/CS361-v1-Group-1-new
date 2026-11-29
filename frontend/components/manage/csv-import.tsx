@@ -9,6 +9,7 @@ import {
   planEntries,
   planOfferings,
   type EntryBody,
+  type FileOwner,
   type ImportOutcome,
   type ImportPlan,
   type ImportRow,
@@ -50,11 +51,14 @@ function StateIcon({ state }: { state: RowState }) {
  */
 export function CsvImport({
   source,
+  owner,
   columns,
   templateHref,
   noun,
 }: {
   source: Source;
+  /** The lecturer the rows go to; a file exported for someone else is refused */
+  owner: FileOwner;
   /** The columns, as the hint under the file button lists them */
   columns: string;
   templateHref: string;
@@ -83,8 +87,8 @@ export function CsvImport({
     const text = await file.text();
     setPreview(
       source.kind === 'offerings'
-        ? planOfferings(text, source.existing)
-        : planEntries(text, source.form, source.existing),
+        ? planOfferings(text, source.existing, owner)
+        : planEntries(text, source.form, source.existing, owner),
     );
   }
 
@@ -171,7 +175,8 @@ export function CsvImport({
               {fileName ? <span className="min-w-0 truncate text-ink">{fileName}</span> : null}
             </div>
             <p className="text-xs leading-relaxed text-ink-muted">
-              คอลัมน์: {columns} บรรทัดแรกเป็นหัวคอลัมน์ ใช้ไฟล์ที่ export จากหน้านี้แก้แล้วนำเข้าได้เลย{' '}
+              คอลัมน์: {columns} แถวบนสุดที่ขึ้นต้นด้วย # บอกว่าเป็นไฟล์ของอาจารย์คนไหน ไฟล์ของอาจารย์คนอื่นนำเข้าที่นี่ไม่ได้ ใช้ไฟล์ที่ export
+              จากหน้านี้แก้แล้วนำเข้าได้เลย{' '}
               <a href={templateHref} className="inline-flex items-center gap-1 text-ink underline hover:text-brand">
                 <Download aria-hidden className="h-3 w-3" strokeWidth={1.75} />
                 ไฟล์ตัวอย่าง
@@ -179,7 +184,12 @@ export function CsvImport({
             </p>
           </div>
 
-          {preview && preview.missing.length > 0 ? (
+          {preview?.wrongOwner ? (
+            <p className="text-sm text-brand" role="alert">
+              ไฟล์นี้เป็นของ {preview.fileOwner?.name} ไม่ใช่ของ {owner.name} จึงนำเข้าที่นี่ไม่ได้ ถ้าจะใส่ให้ {preview.fileOwner?.name}{' '}
+              ให้เปิดหน้าของอาจารย์คนนั้นแล้วนำเข้าที่นั่น
+            </p>
+          ) : preview && preview.missing.length > 0 ? (
             <p className="text-sm text-brand" role="alert">
               ไฟล์นี้ไม่มีคอลัมน์ {preview.missing.join(', ')} ตรวจหัวคอลัมน์ในบรรทัดแรก
             </p>
@@ -187,9 +197,16 @@ export function CsvImport({
             <p className="text-sm text-ink-muted">ไฟล์นี้ไม่มีแถวข้อมูล</p>
           ) : preview ? (
             <div className="space-y-3">
-              <p className="text-sm text-ink" aria-live="polite">
-                {counts.map(([state, count]) => `${STATE_TEXT[state]} ${count}`).join(' · ')}
-              </p>
+              <div className="space-y-1" aria-live="polite">
+                <p className="text-sm text-ink">
+                  {counts.map(([state, count]) => `${STATE_TEXT[state]} ${count}`).join(' · ')}
+                </p>
+                <p className="text-xs text-ink-muted">
+                  {preview.fileOwner
+                    ? `ไฟล์ของ ${preview.fileOwner.name}`
+                    : `ไฟล์นี้ไม่ได้ระบุว่าเป็นของใคร จะนำเข้าเป็นของ ${owner.name}`}
+                </p>
+              </div>
               <ol className="max-h-[50vh] divide-y divide-line-soft overflow-y-auto overscroll-contain rounded-lg border border-line">
                 {preview.rows.map((row) => (
                   <li key={row.line} className="flex gap-3 px-3 py-2.5 text-sm">
@@ -218,7 +235,7 @@ export function CsvImport({
             </p>
           ) : null}
 
-          {preview ? (
+          {preview && !preview.wrongOwner ? (
             <div data-submit-row className="flex flex-wrap items-center gap-3">
               <button type="button" onClick={confirm} disabled={pending || ready.length === 0} className={buttonClass}>
                 {pending ? 'กำลังนำเข้า…' : `ยืนยันนำเข้า ${ready.length} ${noun}`}

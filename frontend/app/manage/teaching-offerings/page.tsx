@@ -127,7 +127,8 @@ export default async function TeachingOfferingsPage({
                 <CsvImport
                   noun="รายวิชา"
                   columns="ปีการศึกษา, ภาคเรียน (1, 2, 3 = ฤดูร้อน), รหัสวิชา, ตอนเรียน, ชื่อวิชา, จำนวนนักศึกษา, หน่วยกิตสอน, ตารางเวลา (เช่น จ. 09:30-12:30 SC3006; พ. 13:30-15:00)"
-                  templateHref={`${PATH}/export?template=1`}
+                  templateHref={withQuery(`${PATH}/export`, { lecturer: lecturerQuery, template: '1' })}
+                  owner={{ id: lecturerId, name: owner?.name_th ?? 'อาจารย์' }}
                   source={{
                     kind: 'offerings',
                     existing: result.data?.items ?? [],

@@ -35,6 +35,35 @@ export interface ImportPlan<T> {
   rows: ImportRow<T>[];
   /** A required column the header lacks; nothing imports until it is there */
   missing: string[];
+  /** The lecturer the file says it belongs to, or null when it names none (a hand-made file) */
+  fileOwner: FileOwner | null;
+  /** The file names another lecturer than the one importing; nothing imports */
+  wrongOwner: boolean;
+}
+
+/** Whose data a file is, as an export writes it above the header */
+export interface FileOwner {
+  id: string;
+  name: string;
+}
+
+/**
+ * Metadata rows go above the header and start with "#": `#อาจารย์,<name>,<lecturer id>`, and for a
+ * sheet also `#ใบภาระงาน,<round>,<sheet id>`. They tell a reader whose file it is, and let an import
+ * refuse a file exported for another lecturer.
+ */
+const OWNER_KEYS = ['อาจารย์', 'lecturer'];
+
+export function ownerRows(owner: FileOwner, extra: CsvCell[][] = []): CsvCell[][] {
+  return [[`#${OWNER_KEYS[0]}`, owner.name, owner.id], ...extra];
+}
+
+const isMeta = (cells: string[]) => blank(cells[0]).startsWith('#');
+
+function readOwner(meta: string[][]): FileOwner | null {
+  const row = meta.find((cells) => OWNER_KEYS.includes(blank(cells[0]).slice(1).trim().toLowerCase()));
+  const id = blank(row?.[2]);
+  return row && id ? { id, name: blank(row[1]) || id } : null;
 }
 
 type Column<K extends string> = { key: K; label: string; required?: boolean };
@@ -55,15 +84,26 @@ const sameAs = (line: number | null | undefined, saved: string) => (line ? `ซ�
 function plan<K extends string, T>(
   input: string,
   columns: readonly Column<K>[],
+  owner: FileOwner,
   read: (cell: (key: K) => string, line: number) => ImportRow<T>,
 ): ImportPlan<T> {
-  const [header = [], ...data] = parseCsv(input);
+  const all = parseCsv(input);
+  const metaCount = all.findIndex((cells) => !isMeta(cells));
+  const meta = metaCount < 0 ? all : all.slice(0, metaCount);
+  const [header = [], ...data] = all.slice(meta.length);
+  const fileOwner = readOwner(meta);
+  const wrongOwner = fileOwner !== null && fileOwner.id.toLowerCase() !== owner.id.toLowerCase();
+  if (wrongOwner) return { rows: [], missing: [], fileOwner, wrongOwner };
   const index = columnIndex(header, columns);
   const missing = columns.filter((c) => c.required && index[c.key] === undefined).map((c) => c.label);
-  if (missing.length > 0) return { rows: [], missing };
+  if (missing.length > 0) return { rows: [], missing, fileOwner, wrongOwner };
+  // line numbers as the spreadsheet shows them: metadata rows, then the header, then data
+  const first = meta.length + 2;
   return {
     missing: [],
-    rows: data.map((cells, i) => read((key) => blank(index[key] === undefined ? '' : cells[index[key]]), i + 2)),
+    fileOwner,
+    wrongOwner,
+    rows: data.map((cells, i) => read((key) => blank(index[key] === undefined ? '' : cells[index[key]]), first + i)),
   };
 }
 
@@ -154,9 +194,9 @@ export function writeSchedule(slots: ScheduleSlot[]): string {
     .join('; ');
 }
 
-export function planOfferings(input: string, existing: TeachingOffering[]): ImportPlan<OfferingBody> {
+export function planOfferings(input: string, existing: TeachingOffering[], owner: FileOwner): ImportPlan<OfferingBody> {
   const known = new Map<string, number | null>(existing.map((o) => [offeringKey(o), null]));
-  return plan<OfferingKey, OfferingBody>(input, OFFERING_COLUMNS, (cell, line) => {
+  return plan<OfferingKey, OfferingBody>(input, OFFERING_COLUMNS, owner, (cell, line) => {
     const errors: string[] = [];
     const year = readNumber(cell('academic_year'));
     if (year === null || year === 'bad' || !Number.isInteger(year) || year < 1) errors.push('ปีการศึกษาไม่ถูกต้อง');
@@ -215,8 +255,9 @@ export function planOfferings(input: string, existing: TeachingOffering[]): Impo
   });
 }
 
-export function offeringsCsv(offerings: TeachingOffering[]): string {
+export function offeringsCsv(offerings: TeachingOffering[], owner: FileOwner): string {
   return toCsv([
+    ...ownerRows(owner),
     OFFERING_COLUMNS.map((c) => c.label),
     ...offerings.map((o) => [
       o.academic_year,
@@ -287,10 +328,15 @@ const entryKey = (e: {
     e.quantity,
   ].join('|');
 
-export function planEntries(input: string, form: RubricForm, existing: Entry[]): ImportPlan<EntryBody> {
+export function planEntries(
+  input: string,
+  form: RubricForm,
+  existing: Entry[],
+  owner: FileOwner,
+): ImportPlan<EntryBody> {
   const items = new Map(rubricItems(form).map((row) => [row.item.id, row]));
   const known = new Map<string, number | null>(existing.map((e) => [entryKey(e), null]));
-  return plan<EntryKey, EntryBody>(input, ENTRY_COLUMNS, (cell, line) => {
+  return plan<EntryKey, EntryBody>(input, ENTRY_COLUMNS, owner, (cell, line) => {
     const itemId = readNumber(cell('item_id'));
     const found = typeof itemId === 'number' ? items.get(itemId) : undefined;
     const title = cell('title') || null;
@@ -452,9 +498,18 @@ function entryRow(item: RubricItem | undefined, section: string, entry: Partial<
   ];
 }
 
-export function entriesCsv(form: RubricForm, entries: Entry[]): string {
+/** The sheet a file was exported from, as a metadata row under the lecturer's */
+export interface FileSheet {
+  id: string;
+  round: string;
+}
+
+const sheetRows = (sheet?: FileSheet): CsvCell[][] => (sheet ? [['#ใบภาระงาน', sheet.round, sheet.id]] : []);
+
+export function entriesCsv(form: RubricForm, entries: Entry[], owner: FileOwner, sheet?: FileSheet): string {
   const items = new Map(rubricItems(form).map((row) => [row.item.id, row]));
   return toCsv([
+    ...ownerRows(owner, sheetRows(sheet)),
     ENTRY_COLUMNS.map((c) => c.label),
     ...entries.map((entry) => {
       const found = items.get(entry.item_id);
@@ -464,8 +519,9 @@ export function entriesCsv(form: RubricForm, entries: Entry[]): string {
 }
 
 /** Every item in use, one row each with the quantity left blank: fill in, then import */
-export function entriesTemplateCsv(form: RubricForm): string {
+export function entriesTemplateCsv(form: RubricForm, owner: FileOwner, sheet?: FileSheet): string {
   return toCsv([
+    ...ownerRows(owner, sheetRows(sheet)),
     ENTRY_COLUMNS.map((c) => c.label),
     ...rubricItems(form)
       .filter((row) => row.item.is_active)
