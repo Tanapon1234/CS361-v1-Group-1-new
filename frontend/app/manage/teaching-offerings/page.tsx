@@ -149,15 +149,18 @@ export default async function TeachingOfferingsPage({
         description="วิชาที่สอนในแต่ละภาคเรียน ใส่วันเวลาแล้วจะขึ้นในตารางสอน และเลือกใช้ในรายการของใบภาระงานได้"
         actions={
           <>
-            <a
-              href={withQuery(`${PATH}/export`, { lecturer: lecturerQuery })}
-              download
-              className={secondaryButtonClass}
-            >
-              <Download aria-hidden size={16} strokeWidth={1.75} />
-              Export
-            </a>
-            {canChange ? (
+            {/* Staff import and export from the department row below, one file for any number of lecturers */}
+            {staff ? null : (
+              <a
+                href={withQuery(`${PATH}/export`, { lecturer: lecturerQuery })}
+                download
+                className={secondaryButtonClass}
+              >
+                <Download aria-hidden size={16} strokeWidth={1.75} />
+                Export
+              </a>
+            )}
+            {canChange && !staff ? (
               <FormDialog
                 triggerLabel={
                   <>
