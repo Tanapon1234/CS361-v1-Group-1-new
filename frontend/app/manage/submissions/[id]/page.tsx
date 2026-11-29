@@ -36,6 +36,7 @@ import {
 import { ActionForm } from '@/components/manage/action-form';
 import { CsvImport } from '@/components/manage/csv-import';
 import { EntryFields } from '@/components/manage/entry-fields';
+import { ApproveGate, FillReturnNotes, ReviewMark } from '@/components/manage/review-marks';
 import { FormDialog } from '@/components/manage/form-dialog';
 import { FileUpload } from '@/components/manage/file-upload';
 import { ScoreRing } from '@/components/manage/next-task';
@@ -135,11 +136,11 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
   // nobody assigned, the department head may sign it (backend: SubmissionService)
   const step = WORKFLOW_STEP[submission.status];
   let signs = !!step && canSign(me, step.role, submission);
+  const myAssignments = canReview(me) && !isOwner ? await settle(listMyReviewAssignments()) : null;
+  const assignedToMe = !!myAssignments?.data?.items.some(
+    (item) => item.round_id === submission.round_id && item.reviewee_id === submission.lecturer_id
+  );
   if (step?.role === 'reviewer' && me) {
-    const myAssignments = canReview(me) ? await settle(listMyReviewAssignments()) : null;
-    const assignedToMe = !!myAssignments?.data?.items.some(
-      (item) => item.round_id === submission.round_id && item.reviewee_id === submission.lecturer_id
-    );
     const isHead = canSign(me, 'dept_chair', submission) && !isOwner;
     const anyReviewer = isHead
       ? await settle(
@@ -155,6 +156,9 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
   // still be fixed after the deadline); the backend applies the same rule
   const lock = ownerLockReason(round, submission.status);
   const editable = (isOwner || staffDrafts) && EDITABLE_STATUSES.includes(submission.status) && !lock;
+  // Someone checking this sheet (its assigned reviewer, or whoever signs the current step) only
+  // reads it: no export, and a tick per line to keep track of what they have gone through
+  const checking = !isOwner && (assignedToMe || signs);
 
   // The owner's publications to link a line to; titles of the ones already linked
   const myPublications = editable
@@ -236,10 +240,12 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
         actions={
           <div className="flex flex-wrap items-center gap-3">
             <StatusBadge status={submission.status} />
-            <a href={`/manage/submissions/${id}/export`} download className={secondaryButtonClass}>
-              <Download aria-hidden size={15} strokeWidth={1.75} />
-              Export
-            </a>
+            {checking ? null : (
+              <a href={`/manage/submissions/${id}/export`} download className={secondaryButtonClass}>
+                <Download aria-hidden size={15} strokeWidth={1.75} />
+                Export
+              </a>
+            )}
             {editable && form ? (
               <FormDialog
                 triggerLabel={
@@ -464,9 +470,16 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
                                 {entry.teaching_offering_id && offeringById.get(entry.teaching_offering_id) ? (
                                   <p className="mt-1 text-xs text-ink-muted">
                                     รายวิชาที่ผูก:{' '}
-                                    <Link href="/manage/teaching-offerings" className={linkClass}>
-                                      {offeringLabel(offeringById.get(entry.teaching_offering_id)!)}
-                                    </Link>
+                                    {checking ? (
+                                      // the checker reads the course here; the owner's course list is not theirs to open
+                                      <span className="text-ink">
+                                        {offeringLabel(offeringById.get(entry.teaching_offering_id)!)}
+                                      </span>
+                                    ) : (
+                                      <Link href="/manage/teaching-offerings" className={linkClass}>
+                                        {offeringLabel(offeringById.get(entry.teaching_offering_id)!)}
+                                      </Link>
+                                    )}
                                   </p>
                                 ) : null}
                                 {entry.note ? (
@@ -548,6 +561,8 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
                                 />
                               ) : null}
                             </div>
+
+                            {checking ? <ReviewMark sheetId={id} entryId={entry.id} /> : null}
 
                             {(isOwner && !entry.confirmed_by_owner && EDITABLE_STATUSES.includes(submission.status) && !lock) ||
                             editable ? (
@@ -716,6 +731,7 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
                   รับรองใบนี้
                 </h3>
                 <p className="mt-1 text-xs text-ink-muted">ลงนามในฐานะ {SIGNER_ROLE_LABEL[step.role]}</p>
+                <ApproveGate sheetId={id}>
                 <ActionForm
                   action={signSubmission.bind(null, id, 'approved')}
                   submitLabel={
@@ -731,6 +747,7 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
                     <textarea name="comment" rows={2} maxLength={2000} className={inputClass} />
                   </Field>
                 </ActionForm>
+                </ApproveGate>
               </div>
               {step.canReturn ? (
                 <div className="rounded-2xl border border-red-600/15 bg-red-50/40 p-5">
@@ -754,6 +771,15 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
                     <Field label="เหตุผล *">
                       <textarea name="comment" rows={2} required maxLength={2000} className={inputClass} />
                     </Field>
+                    <FillReturnNotes
+                      sheetId={id}
+                      lines={submission.entries.map((entry) => ({
+                        id: entry.id,
+                        label: [items.get(entry.item_id)?.label_th ?? `ข้อ ${entry.item_id}`, entry.title]
+                          .filter(Boolean)
+                          .join(' · '),
+                      }))}
+                    />
                   </ActionForm>
                 </div>
               ) : null}
