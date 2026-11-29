@@ -25,7 +25,7 @@ import { getCurrentUser } from '@/lib/backend/client';
 import { TERM_LABEL, formatNumber } from '@/lib/backend/labels';
 import type { TeachingOffering } from '@/types/backend';
 
-export const metadata: Metadata = { title: 'การเปิดสอน' };
+export const metadata: Metadata = { title: 'รายวิชาที่ฉันสอน' };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -87,7 +87,7 @@ export default async function TeachingOfferingsPage({
   return (
     <div className="space-y-6">
       <PageHeader
-        title={isOwner ? 'การเปิดสอนของฉัน' : `การเปิดสอน: ${owner?.name_th ?? 'อาจารย์'}`}
+        title={isOwner ? 'รายวิชาที่ฉันสอน' : `รายวิชาที่สอน: ${owner?.name_th ?? 'อาจารย์'}`}
         description="วิชาที่สอนในแต่ละภาคเรียน กรอกครั้งเดียวแล้วเลือกใช้ในรายการของใบภาระงานได้ วิชาเดียวกันที่สอนต่างภาคเรียนเป็นคนละรายการ"
       />
 
@@ -114,13 +114,13 @@ export default async function TeachingOfferingsPage({
       {result.error ? <Notice tone="error">{result.error}</Notice> : null}
 
       {canChange ? (
-        <Section title="เพิ่มการเปิดสอน">
+        <Section title="เพิ่มรายวิชา">
           {!isOwner ? (
             <p className="mb-3 text-xs text-ink-muted">
               กรอกแทนอาจารย์ได้ รายการที่กรอกแทนต้องให้อาจารย์ยืนยันก่อน จึงนำไปใช้ในใบภาระงานได้
             </p>
           ) : null}
-          <ActionForm action={createTeachingOffering.bind(null, lecturerId)} submitLabel="เพิ่มการเปิดสอน" resetOnSuccess>
+          <ActionForm action={createTeachingOffering.bind(null, lecturerId)} submitLabel="เพิ่มรายวิชา" resetOnSuccess>
             <OfferingFields defaultYear={latestYear} />
           </ActionForm>
         </Section>
@@ -130,7 +130,7 @@ export default async function TeachingOfferingsPage({
 
       {groups.length === 0 && !result.error ? (
         <Section title="รายการ">
-          <EmptyNote>ยังไม่มีการเปิดสอน</EmptyNote>
+          <EmptyNote>ยังไม่มีรายวิชา</EmptyNote>
         </Section>
       ) : null}
 
@@ -167,7 +167,7 @@ export default async function TeachingOfferingsPage({
                   <div className="mt-3 border-t border-line-soft pt-3">
                     <ActionForm
                       inline
-                      submitLabel="ยืนยันการเปิดสอนนี้"
+                      submitLabel="ยืนยันรายวิชานี้"
                       action={confirmTeachingOffering.bind(null, offering.id)}
                     />
                   </div>
@@ -183,8 +183,8 @@ export default async function TeachingOfferingsPage({
                       <ActionForm
                         inline
                         variant="danger"
-                        submitLabel="ลบการเปิดสอน"
-                        confirmText="ลบการเปิดสอนนี้?"
+                        submitLabel="ลบรายวิชา"
+                        confirmText="ลบรายวิชานี้?"
                         action={deleteTeachingOffering.bind(null, offering.id)}
                       />
                     </div>

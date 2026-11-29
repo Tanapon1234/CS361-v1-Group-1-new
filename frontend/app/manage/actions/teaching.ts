@@ -24,7 +24,7 @@ export async function createTeachingOffering(
   return thaiOfferingMessage(
     await attempt(
       () => backend('POST', `/lecturers/${lecturerId}/teaching-offerings`, { body: offeringBody(form) }),
-      'เพิ่มการเปิดสอนแล้ว'
+      'เพิ่มรายวิชาแล้ว'
     )
   );
 }
@@ -53,13 +53,13 @@ export async function updateTeachingOffering(
 
 export async function deleteTeachingOffering(offeringId: string): Promise<ActionState> {
   return thaiOfferingMessage(
-    await attempt(() => backend('DELETE', `/teaching-offerings/${offeringId}`), 'ลบการเปิดสอนแล้ว')
+    await attempt(() => backend('DELETE', `/teaching-offerings/${offeringId}`), 'ลบรายวิชาแล้ว')
   );
 }
 
 /** The owner confirms an offering staff made or changed on their behalf */
 export async function confirmTeachingOffering(offeringId: string): Promise<ActionState> {
   return thaiOfferingMessage(
-    await attempt(() => backend('POST', `/teaching-offerings/${offeringId}/confirm`), 'ยืนยันการเปิดสอนแล้ว')
+    await attempt(() => backend('POST', `/teaching-offerings/${offeringId}/confirm`), 'ยืนยันรายวิชาแล้ว')
   );
 }
