@@ -45,6 +45,8 @@ export interface ImportPlan<T> {
 export interface FileOwner {
   id: string;
   name: string;
+  /** A lecturer's file (the default), or a whole department's (staff, many lecturers) */
+  kind?: 'lecturer' | 'department';
 }
 
 /**
@@ -52,18 +54,22 @@ export interface FileOwner {
  * sheet also `#ใบภาระงาน,<round>,<sheet id>`. They tell a reader whose file it is, and let an import
  * refuse a file exported for another lecturer.
  */
-const OWNER_KEYS = ['อาจารย์', 'lecturer'];
+const OWNER_KEYS = { lecturer: ['อาจารย์', 'lecturer'], department: ['สาขา', 'department'] } as const;
 
 export function ownerRows(owner: FileOwner, extra: CsvCell[][] = []): CsvCell[][] {
-  return [[`#${OWNER_KEYS[0]}`, owner.name, owner.id], ...extra];
+  return [[`#${OWNER_KEYS[owner.kind ?? 'lecturer'][0]}`, owner.name, owner.id], ...extra];
 }
 
 const isMeta = (cells: string[]) => blank(cells[0]).startsWith('#');
 
 function readOwner(meta: string[][]): FileOwner | null {
-  const row = meta.find((cells) => OWNER_KEYS.includes(blank(cells[0]).slice(1).trim().toLowerCase()));
-  const id = blank(row?.[2]);
-  return row && id ? { id, name: blank(row[1]) || id } : null;
+  for (const kind of ['lecturer', 'department'] as const) {
+    const keys: readonly string[] = OWNER_KEYS[kind];
+    const row = meta.find((cells) => keys.includes(blank(cells[0]).slice(1).trim().toLowerCase()));
+    const id = blank(row?.[2]);
+    if (row && id) return { id, name: blank(row[1]) || id, kind };
+  }
+  return null;
 }
 
 type Column<K extends string> = { key: K; label: string; required?: boolean };
@@ -92,7 +98,11 @@ function plan<K extends string, T>(
   const meta = metaCount < 0 ? all : all.slice(0, metaCount);
   const [header = [], ...data] = all.slice(meta.length);
   const fileOwner = readOwner(meta);
-  const wrongOwner = fileOwner !== null && fileOwner.id.toLowerCase() !== owner.id.toLowerCase();
+  // another lecturer's file, or a department file in a lecturer's import (or the other way round)
+  const wrongOwner =
+    fileOwner !== null &&
+    ((fileOwner.kind ?? 'lecturer') !== (owner.kind ?? 'lecturer') ||
+      fileOwner.id.toLowerCase() !== owner.id.toLowerCase());
   if (wrongOwner) return { rows: [], missing: [], fileOwner, wrongOwner };
   const index = columnIndex(header, columns);
   const missing = columns.filter((c) => c.required && index[c.key] === undefined).map((c) => c.label);
@@ -194,65 +204,76 @@ export function writeSchedule(slots: ScheduleSlot[]): string {
     .join('; ');
 }
 
+/** One offering row: what it creates, or why not. `known` holds keys already there or earlier in the file */
+function offeringRow(
+  cell: (key: OfferingKey) => string,
+  line: number,
+  known: Map<string, number | null>,
+  /** Keys of one lecturer among many (department import) */
+  prefix = '',
+): ImportRow<OfferingBody> {
+  const errors: string[] = [];
+  const year = readNumber(cell('academic_year'));
+  if (year === null || year === 'bad' || !Number.isInteger(year) || year < 1) errors.push('ปีการศึกษาไม่ถูกต้อง');
+  const term = readTerm(cell('term'));
+  if (term === null) errors.push('ภาคเรียนต้องเป็น 1, 2 หรือ 3 (ฤดูร้อน)');
+  const code = cell('course_code').toUpperCase();
+  if (code === '') errors.push('ไม่มีรหัสวิชา');
+  else if (code.length > 15) errors.push('รหัสวิชายาวเกิน 15 ตัว');
+  const section = cell('section_no') || null;
+  if (section && section.length > 10) errors.push('ตอนเรียนยาวเกิน 10 ตัว');
+  const students = readNumber(cell('student_count'));
+  if (students === 'bad' || (students !== null && (!Number.isInteger(students) || students < 0)))
+    errors.push('จำนวนนักศึกษาต้องเป็นจำนวนเต็ม');
+  const credits = readNumber(cell('credits'));
+  if (credits === 'bad' || (credits !== null && credits < 0)) errors.push('หน่วยกิตต้องเป็นตัวเลข');
+  const schedule = readSchedule(cell('schedule'));
+  if (typeof schedule === 'string') errors.push(`อ่านตารางเวลาไม่ได้: "${schedule}"`);
+
+  const title = cell('title') || null;
+  const label = `${code || '–'}${section ? ` ตอน ${section}` : ''}`;
+  // An older offering has no term, and its export leaves the term blank: that row is already there
+  if (cell('term') === '' && typeof year === 'number' && code !== '') {
+    const untermed = prefix + offeringKey({ academic_year: year, term: null, course_code: code, section_no: section });
+    if (known.has(untermed)) {
+      const note = sameAs(known.get(untermed), 'มีวิชานี้ ตอนนี้ อยู่แล้ว (ยังไม่ระบุภาคเรียน)');
+      return { line, label, detail: title ?? '', state: 'exists', note, body: null };
+    }
+  }
+  const detail = [title, term ? `${term === 3 ? 'ฤดูร้อน' : term}/${year === 'bad' ? '?' : (year ?? '?')}` : null]
+    .filter(Boolean)
+    .join(' · ');
+  if (errors.length > 0) return { line, label, detail, state: 'error', note: errors.join(' · '), body: null };
+
+  const body: OfferingBody = {
+    academic_year: year as number,
+    term: term as number,
+    course_code: code,
+    section_no: section,
+    title,
+    student_count: students as number | null,
+    credits: credits as number | null,
+    schedule: schedule as ScheduleSlot[],
+  };
+  const key = prefix + offeringKey(body);
+  if (known.has(key))
+    return {
+      line,
+      label,
+      detail,
+      state: 'exists',
+      note: sameAs(known.get(key), 'มีวิชานี้ ตอนนี้ ในภาคนี้อยู่แล้ว'),
+      body: null,
+    };
+  known.set(key, line);
+  return { line, label, detail, state: 'ready', note: null, body };
+}
+
 export function planOfferings(input: string, existing: TeachingOffering[], owner: FileOwner): ImportPlan<OfferingBody> {
   const known = new Map<string, number | null>(existing.map((o) => [offeringKey(o), null]));
-  return plan<OfferingKey, OfferingBody>(input, OFFERING_COLUMNS, owner, (cell, line) => {
-    const errors: string[] = [];
-    const year = readNumber(cell('academic_year'));
-    if (year === null || year === 'bad' || !Number.isInteger(year) || year < 1) errors.push('ปีการศึกษาไม่ถูกต้อง');
-    const term = readTerm(cell('term'));
-    if (term === null) errors.push('ภาคเรียนต้องเป็น 1, 2 หรือ 3 (ฤดูร้อน)');
-    const code = cell('course_code').toUpperCase();
-    if (code === '') errors.push('ไม่มีรหัสวิชา');
-    else if (code.length > 15) errors.push('รหัสวิชายาวเกิน 15 ตัว');
-    const section = cell('section_no') || null;
-    if (section && section.length > 10) errors.push('ตอนเรียนยาวเกิน 10 ตัว');
-    const students = readNumber(cell('student_count'));
-    if (students === 'bad' || (students !== null && (!Number.isInteger(students) || students < 0)))
-      errors.push('จำนวนนักศึกษาต้องเป็นจำนวนเต็ม');
-    const credits = readNumber(cell('credits'));
-    if (credits === 'bad' || (credits !== null && credits < 0)) errors.push('หน่วยกิตต้องเป็นตัวเลข');
-    const schedule = readSchedule(cell('schedule'));
-    if (typeof schedule === 'string') errors.push(`อ่านตารางเวลาไม่ได้: "${schedule}"`);
-
-    const title = cell('title') || null;
-    const label = `${code || '–'}${section ? ` ตอน ${section}` : ''}`;
-    // An older offering has no term, and its export leaves the term blank: that row is already there
-    if (cell('term') === '' && typeof year === 'number' && code !== '') {
-      const untermed = offeringKey({ academic_year: year, term: null, course_code: code, section_no: section });
-      if (known.has(untermed)) {
-        const note = sameAs(known.get(untermed), 'มีวิชานี้ ตอนนี้ อยู่แล้ว (ยังไม่ระบุภาคเรียน)');
-        return { line, label, detail: title ?? '', state: 'exists', note, body: null };
-      }
-    }
-    const detail = [title, term ? `${term === 3 ? 'ฤดูร้อน' : term}/${year === 'bad' ? '?' : (year ?? '?')}` : null]
-      .filter(Boolean)
-      .join(' · ');
-    if (errors.length > 0) return { line, label, detail, state: 'error', note: errors.join(' · '), body: null };
-
-    const body: OfferingBody = {
-      academic_year: year as number,
-      term: term as number,
-      course_code: code,
-      section_no: section,
-      title,
-      student_count: students as number | null,
-      credits: credits as number | null,
-      schedule: schedule as ScheduleSlot[],
-    };
-    const key = offeringKey(body);
-    if (known.has(key))
-      return {
-        line,
-        label,
-        detail,
-        state: 'exists',
-        note: sameAs(known.get(key), 'มีวิชานี้ ตอนนี้ ในภาคนี้อยู่แล้ว'),
-        body: null,
-      };
-    known.set(key, line);
-    return { line, label, detail, state: 'ready', note: null, body };
-  });
+  return plan<OfferingKey, OfferingBody>(input, OFFERING_COLUMNS, owner, (cell, line) =>
+    offeringRow(cell, line, known),
+  );
 }
 
 export function offeringsCsv(offerings: TeachingOffering[], owner: FileOwner): string {
@@ -260,6 +281,87 @@ export function offeringsCsv(offerings: TeachingOffering[], owner: FileOwner): s
     ...ownerRows(owner),
     OFFERING_COLUMNS.map((c) => c.label),
     ...offerings.map((o) => [
+      o.academic_year,
+      o.term,
+      o.course_code,
+      o.section_no,
+      o.title,
+      o.student_count,
+      o.credits,
+      writeSchedule(o.schedule),
+    ]),
+  ]);
+}
+
+// --- a department's teaching offerings (staff import many lecturers at once) ------------------
+
+/** The lecturer column first, then the same columns as one lecturer's file */
+export const DEPARTMENT_OFFERING_COLUMNS = [
+  { key: 'lecturer_email', label: 'อีเมลอาจารย์', required: true },
+  { key: 'lecturer_name', label: 'ชื่ออาจารย์' },
+  ...OFFERING_COLUMNS,
+] as const;
+
+type DepartmentOfferingKey = (typeof DEPARTMENT_OFFERING_COLUMNS)[number]['key'];
+
+export type DepartmentOfferingBody = OfferingBody & { lecturer_id: string };
+
+type Person = { lecturer_id: string; name_th: string; email: string };
+
+/**
+ * Rows for many lecturers of one department: each row names its lecturer by email (or by the Thai
+ * name when the email is blank), who must be in the department. Each lecturer's existing courses
+ * count as already there.
+ */
+export function planDepartmentOfferings(
+  input: string,
+  lecturers: Person[],
+  existing: TeachingOffering[],
+  department: FileOwner,
+): ImportPlan<DepartmentOfferingBody> {
+  const byEmail = new Map(lecturers.map((l) => [l.email.trim().toLowerCase(), l]));
+  const byName = new Map(lecturers.map((l) => [l.name_th.trim(), l]));
+  const known = new Map<string, number | null>(existing.map((o) => [`${o.lecturer_id}|${offeringKey(o)}`, null]));
+  return plan<DepartmentOfferingKey, DepartmentOfferingBody>(
+    input,
+    DEPARTMENT_OFFERING_COLUMNS,
+    { ...department, kind: 'department' },
+    (cell, line) => {
+      const email = cell('lecturer_email').toLowerCase();
+      const person = (email && byEmail.get(email)) || byName.get(cell('lecturer_name'));
+      const row = offeringRow(
+        cell as (key: OfferingKey) => string,
+        line,
+        known,
+        person ? `${person.lecturer_id}|` : '',
+      );
+      if (!person) {
+        const who = cell('lecturer_email') || cell('lecturer_name') || 'ไม่ระบุ';
+        const note = [`ไม่พบอาจารย์ ${who} ในสาขา`, row.state === 'error' ? row.note : null].filter(Boolean).join(' · ');
+        return { ...row, label: `? · ${row.label}`, state: 'error', note, body: null };
+      }
+      return {
+        ...row,
+        label: `${person.name_th} · ${row.label}`,
+        body: row.body ? { ...row.body, lecturer_id: person.lecturer_id } : null,
+      };
+    },
+  );
+}
+
+/** Every lecturer's offerings of a department, in the department import's columns */
+export function departmentOfferingsCsv(
+  lecturers: Person[],
+  offerings: TeachingOffering[],
+  department: FileOwner,
+): string {
+  const personOf = new Map(lecturers.map((l) => [l.lecturer_id, l]));
+  return toCsv([
+    ...ownerRows({ ...department, kind: 'department' }),
+    DEPARTMENT_OFFERING_COLUMNS.map((c) => c.label),
+    ...offerings.map((o) => [
+      personOf.get(o.lecturer_id)?.email,
+      personOf.get(o.lecturer_id)?.name_th,
       o.academic_year,
       o.term,
       o.course_code,

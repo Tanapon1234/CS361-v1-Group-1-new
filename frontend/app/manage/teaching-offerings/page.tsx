@@ -6,6 +6,7 @@ import {
   confirmTeachingOffering,
   createTeachingOffering,
   deleteTeachingOffering,
+  importDepartmentOfferings,
   importTeachingOfferings,
   updateTeachingOffering,
 } from '@/app/manage/actions/teaching';
@@ -29,7 +30,15 @@ import {
   withQuery,
 } from '@/components/manage/ui';
 import { hasRole, isAdmin, isLecturerOnly, isStaffOnly } from '@/lib/auth/permissions';
-import { getLecturer, listLecturers, listRounds, listTeachingOfferings, MAX_PAGE, settle } from '@/lib/backend/api';
+import {
+  getLecturer,
+  listDepartments,
+  listLecturers,
+  listRounds,
+  listTeachingOfferings,
+  MAX_PAGE,
+  settle,
+} from '@/lib/backend/api';
 import { getCurrentUser } from '@/lib/backend/client';
 import { TERM_LABEL, formatNumber } from '@/lib/backend/labels';
 import { WEEKDAYS, colourOf, pickTerm, termGroups, timetableOf, weeklyHours, type TermGroup } from '@/lib/timetable';
@@ -116,6 +125,20 @@ export default async function TeachingOfferingsPage({
       .filter((person) => person !== null)
       .map((person) => [person.lecturer_id, person.name_th]),
   );
+  // Staff import and export the whole department in one file: every lecturer's courses, for the preview
+  const [departments, departmentOfferings] = staffLecturers
+    ? await Promise.all([
+        listDepartments(),
+        Promise.all(staffLecturers.map((l) => listTeachingOfferings(l.lecturer_id).catch(() => null))),
+      ])
+    : [null, null];
+  const department = staffLecturers
+    ? {
+        id: String(me.lecturer.department_id),
+        name: departments?.items.find((d) => d.id === me.lecturer.department_id)?.name_th ?? 'สาขา',
+        kind: 'department' as const,
+      }
+    : null;
   const week = current ? timetableOf(current.items) : null;
   const untimed = current ? current.items.filter((offering) => offering.schedule.length === 0).length : 0;
 
@@ -204,6 +227,40 @@ export default async function TeachingOfferingsPage({
           ))}{' '}
           ตรวจแล้วกด ยืนยัน ที่วิชานั้น
         </p>
+      ) : null}
+
+      {staffLecturers && department && departmentOfferings ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line pb-4 text-sm">
+          <span className="text-ink-muted">ทั้งสาขา ({staffLecturers.length} คน)</span>
+          <a href={`${PATH}/export?department=1`} download className={secondaryButtonClass}>
+            <Download aria-hidden size={16} strokeWidth={1.75} />
+            Export ทั้งสาขา
+          </a>
+          <FormDialog
+            triggerLabel={
+              <>
+                <Upload aria-hidden size={16} strokeWidth={1.75} />
+                Import ทั้งสาขา
+              </>
+            }
+            triggerClassName={secondaryButtonClass}
+            title="นำเข้ารายวิชาของอาจารย์หลายคน"
+            subtitle="แต่ละแถวระบุอาจารย์ด้วยอีเมล อาจารย์ต้องยืนยันก่อนใช้ในใบภาระงาน"
+          >
+            <CsvImport
+              noun="รายวิชา"
+              columns="อีเมลอาจารย์ (หรือชื่ออาจารย์), ปีการศึกษา, ภาคเรียน (1, 2, 3 = ฤดูร้อน), รหัสวิชา, ตอนเรียน, ชื่อวิชา, จำนวนนักศึกษา, หน่วยกิตสอน, ตารางเวลา"
+              templateHref={`${PATH}/export?department=1&template=1`}
+              owner={department}
+              source={{
+                kind: 'department',
+                lecturers: staffLecturers,
+                existing: departmentOfferings.flatMap((page) => page?.items ?? []),
+                action: importDepartmentOfferings,
+              }}
+            />
+          </FormDialog>
+        </div>
       ) : null}
 
       {lecturers ? (

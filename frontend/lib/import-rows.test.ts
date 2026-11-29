@@ -7,7 +7,9 @@ import { parseCsv, toCsv } from './csv.ts';
 import {
   entriesCsv,
   entriesTemplateCsv,
+  departmentOfferingsCsv,
   offeringsCsv,
+  planDepartmentOfferings,
   ownerRows,
   planEntries,
   planOfferings,
@@ -223,7 +225,7 @@ test('owner: an export names its lecturer above the header, and the import check
   ]);
 
   const own = planOfferings(file, [], A);
-  assert.deepEqual(own.fileOwner, A);
+  assert.deepEqual(own.fileOwner, { ...A, kind: 'lecturer' });
   assert.equal(own.wrongOwner, false);
   // line numbers count the metadata row, as the spreadsheet shows them
   assert.deepEqual(
@@ -233,7 +235,7 @@ test('owner: an export names its lecturer above the header, and the import check
 
   const other = planOfferings(file, [], B);
   assert.equal(other.wrongOwner, true);
-  assert.deepEqual(other.fileOwner, A);
+  assert.deepEqual(other.fileOwner, { ...A, kind: 'lecturer' });
   assert.deepEqual(other.rows, []);
 });
 
@@ -261,4 +263,48 @@ test('owner: a file with no metadata names no one and still imports', () => {
   assert.equal(plan.wrongOwner, false);
   assert.equal(plan.rows[0].line, 2);
   assert.equal(plan.rows[0].state, 'ready');
+});
+
+test('department: rows name their lecturer, an export imports back, and the file kinds do not mix', () => {
+  const people = [
+    { lecturer_id: A.id, name_th: A.name, email: 'a@example.ac.th' },
+    { lecturer_id: B.id, name_th: B.name, email: 'b@example.ac.th' },
+  ];
+  const dept = { id: '1', name: 'สาขาวิทยาการคอมพิวเตอร์' };
+  const csv = [
+    '#สาขา,สาขาวิทยาการคอมพิวเตอร์,1',
+    'อีเมลอาจารย์,ชื่ออาจารย์,ปีการศึกษา,ภาคเรียน,รหัสวิชา,ตอนเรียน',
+    'A@example.ac.th,,2568,1,CS361,1',
+    ',อาจารย์ ข,2568,1,CS361,1',
+    'a@example.ac.th,,2568,1,CS101,',
+    'nobody@example.ac.th,,2568,1,CS999,',
+  ].join('\n');
+  const plan = planDepartmentOfferings(csv, people, [{ ...offering('CS101', null), lecturer_id: A.id }], dept);
+  assert.equal(plan.wrongOwner, false);
+  assert.deepEqual(
+    plan.rows.map((r) => [r.line, r.state]),
+    [
+      [3, 'ready'],
+      [4, 'ready'],
+      [5, 'exists'],
+      [6, 'error'],
+    ],
+  );
+  assert.equal(plan.rows[0].body?.lecturer_id, A.id);
+  assert.equal(plan.rows[1].body?.lecturer_id, B.id);
+  assert.match(plan.rows[3].note ?? '', /ไม่พบอาจารย์ nobody@example.ac.th/);
+
+  const offerings = [
+    { ...offering('CS361', '1'), lecturer_id: A.id },
+    { ...offering('CS362', '2'), lecturer_id: B.id },
+  ];
+  const exported = departmentOfferingsCsv(people, offerings, dept);
+  assert.deepEqual(
+    planDepartmentOfferings(exported, people, offerings, dept).rows.map((r) => r.state),
+    ['exists', 'exists'],
+  );
+  // another department's file, or one lecturer's file, is refused; a department file in a lecturer's import too
+  assert.equal(planDepartmentOfferings(exported, people, [], { id: '2', name: 'อื่น' }).wrongOwner, true);
+  assert.equal(planDepartmentOfferings(offeringsCsv(offerings, A), people, [], dept).wrongOwner, true);
+  assert.equal(planOfferings(exported, [], A).wrongOwner, true);
 });

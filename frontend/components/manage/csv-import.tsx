@@ -6,8 +6,10 @@ import { useRef, useState, useTransition } from 'react';
 import { ACTION_SUCCESS_EVENT } from '@/components/manage/form-dialog';
 import { buttonClass, secondaryButtonClass } from '@/components/manage/ui';
 import {
+  planDepartmentOfferings,
   planEntries,
   planOfferings,
+  type DepartmentOfferingBody,
   type EntryBody,
   type FileOwner,
   type ImportOutcome,
@@ -23,6 +25,12 @@ type Source =
       kind: 'offerings';
       existing: TeachingOffering[];
       action: (rows: { line: number; body: OfferingBody }[]) => Promise<ImportOutcome[]>;
+    }
+  | {
+      kind: 'department';
+      lecturers: { lecturer_id: string; name_th: string; email: string }[];
+      existing: TeachingOffering[];
+      action: (rows: { line: number; body: DepartmentOfferingBody }[]) => Promise<ImportOutcome[]>;
     }
   | {
       kind: 'entries';
@@ -88,7 +96,9 @@ export function CsvImport({
     setPreview(
       source.kind === 'offerings'
         ? planOfferings(text, source.existing, owner)
-        : planEntries(text, source.form, source.existing, owner),
+        : source.kind === 'department'
+          ? planDepartmentOfferings(text, source.lecturers, source.existing, owner)
+          : planEntries(text, source.form, source.existing, owner),
     );
   }
 
@@ -108,7 +118,9 @@ export function CsvImport({
         const result =
           source.kind === 'offerings'
             ? await source.action(rows as { line: number; body: OfferingBody }[])
-            : await source.action(rows as { line: number; body: EntryBody }[]);
+            : source.kind === 'department'
+              ? await source.action(rows as { line: number; body: DepartmentOfferingBody }[])
+              : await source.action(rows as { line: number; body: EntryBody }[]);
         setOutcomes(result);
       } catch {
         setFailure('นำเข้าไม่สำเร็จ เชื่อมต่อระบบไม่ได้ แถวที่เพิ่มไปแล้วยังอยู่ ลองเปิดหน้านี้ใหม่เพื่อตรวจ');
