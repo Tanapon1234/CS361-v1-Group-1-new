@@ -1,10 +1,22 @@
 import { Download } from 'lucide-react';
 import Link from 'next/link';
 
-import { EmptyNote, StatusBadge, Tabs, Table, Td, linkClass, withQuery } from '@/components/manage/ui';
+import { CheckAll } from '@/components/manage/check-all';
+import {
+  EmptyNote,
+  StatusBadge,
+  Tabs,
+  Table,
+  Td,
+  buttonClass,
+  inputClass,
+  linkClass,
+  secondaryButtonClass,
+  withQuery,
+} from '@/components/manage/ui';
 import { MAX_PAGE, listLecturers, listRounds, listSubmissions } from '@/lib/backend/api';
-import { formatDateTime, formatScore } from '@/lib/backend/labels';
-import type { Me } from '@/types/backend';
+import { SUBMISSION_STATUS_LABEL, formatDateTime, formatScore } from '@/lib/backend/labels';
+import type { Me, SubmissionStatus } from '@/types/backend';
 
 const PATH = '/manage/submissions';
 
@@ -12,7 +24,18 @@ const PATH = '/manage/submissions';
  * Department staff read the lecturers' sheets round by round: pick a year, then every lecturer of
  * their department with that round's sheet (or none yet), to open it or export it as CSV.
  */
-export async function StaffSheets({ me, roundId }: { me: Me; roundId: number | undefined }) {
+/** What the list shows: everyone, only who has a sheet, who has none yet, or one status */
+export type SheetFilter = '' | 'has' | 'none' | SubmissionStatus;
+
+export async function StaffSheets({
+  me,
+  roundId,
+  filter = '',
+}: {
+  me: Me;
+  roundId: number | undefined;
+  filter?: SheetFilter;
+}) {
   const rounds = (await listRounds()).items.toSorted((a, b) => b.academic_year - a.academic_year);
   const round = rounds.find((r) => r.id === roundId) ?? rounds[0];
   if (!round) return <EmptyNote>ยังไม่มีรอบประเมิน</EmptyNote>;
@@ -24,12 +47,23 @@ export async function StaffSheets({ me, roundId }: { me: Me; roundId: number | u
   const sheetOf = new Map(sheets.items.map((sheet) => [sheet.lecturer_id, sheet]));
   const people = lecturers.items.filter((lecturer) => lecturer.lecturer_id !== me.lecturer.lecturer_id);
   const filed = people.filter((lecturer) => sheetOf.has(lecturer.lecturer_id)).length;
+  const shown = people.filter((lecturer) => {
+    const sheet = sheetOf.get(lecturer.lecturer_id);
+    if (filter === 'has') return !!sheet;
+    if (filter === 'none') return !sheet;
+    if (filter) return sheet?.status === filter;
+    return true;
+  });
+  const exportable = shown.filter((lecturer) => sheetOf.has(lecturer.lecturer_id)).length;
 
   return (
     <div>
       <Tabs
         current={withQuery(PATH, { round_id: round.id })}
-        items={rounds.map((r) => ({ href: withQuery(PATH, { round_id: r.id }), label: `ปี ${r.academic_year}` }))}
+        items={rounds.map((r) => ({
+          href: withQuery(PATH, { round_id: r.id }),
+          label: `ปี ${r.academic_year}`,
+        }))}
       />
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="text-lg font-semibold text-ink">{round.name_th}</h2>
@@ -37,14 +71,61 @@ export async function StaffSheets({ me, roundId }: { me: Me; roundId: number | u
           มีใบ {filed} จาก {people.length} คน
         </p>
       </div>
-      {people.length === 0 ? (
-        <EmptyNote>ไม่มีอาจารย์ในสาขาของคุณ</EmptyNote>
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <form role="search" className="flex flex-wrap items-end gap-2">
+          <input type="hidden" name="round_id" value={round.id} />
+          <select name="filter" defaultValue={filter} aria-label="กรองตามสถานะ" className={`${inputClass} sm:w-56`}>
+            <option value="">ทุกคน</option>
+            <option value="has">มีใบแล้ว</option>
+            <option value="none">ยังไม่มีใบ</option>
+            {Object.entries(SUBMISSION_STATUS_LABEL).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <button type="submit" className={secondaryButtonClass}>
+            กรอง
+          </button>
+        </form>
+        {/* Ticked sheets go out as one CSV; every sheet in the list starts ticked */}
+        <form id="bulk-export" action={`${PATH}/export`} method="get">
+          <button type="submit" disabled={exportable === 0} className={buttonClass}>
+            <Download aria-hidden size={16} strokeWidth={1.75} />
+            Export ที่เลือก
+          </button>
+        </form>
+      </div>
+      {shown.length === 0 ? (
+        <EmptyNote>{people.length === 0 ? 'ไม่มีอาจารย์ในสาขาของคุณ' : 'ไม่มีอาจารย์ตรงกับที่กรอง'}</EmptyNote>
       ) : (
-        <Table head={['อาจารย์', 'สถานะ', 'คะแนนหลังตัดเพดาน', 'ส่งเมื่อ', '']}>
-          {people.map((lecturer) => {
+        <Table
+          head={[
+            <CheckAll key="all" form="bulk-export" name="sheet" label="เลือกทุกใบ" />,
+            'อาจารย์',
+            'สถานะ',
+            'คะแนนหลังตัดเพดาน',
+            'ส่งเมื่อ',
+            '',
+          ]}
+        >
+          {shown.map((lecturer) => {
             const sheet = sheetOf.get(lecturer.lecturer_id);
             return (
               <tr key={lecturer.lecturer_id}>
+                <Td>
+                  {sheet ? (
+                    <input
+                      type="checkbox"
+                      form="bulk-export"
+                      name="sheet"
+                      value={sheet.id}
+                      defaultChecked
+                      aria-label={`เลือกใบของ ${lecturer.name_th}`}
+                      className="h-4 w-4 accent-brand"
+                    />
+                  ) : null}
+                </Td>
                 <Td className="font-medium text-ink">{lecturer.name_th}</Td>
                 <Td>
                   {sheet ? <StatusBadge status={sheet.status} /> : <span className="text-ink-muted">ยังไม่มีใบ</span>}

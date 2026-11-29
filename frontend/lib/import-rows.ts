@@ -638,3 +638,33 @@ export function entriesTemplateCsv(form: RubricForm, owner: FileOwner, sheet?: F
       }),
   ]);
 }
+
+// --- many lecturers' sheets in one file (staff export) -----------------------------------------
+
+export interface SheetForCsv {
+  lecturer: { name_th: string; email: string };
+  status: string;
+  form: RubricForm;
+  entries: Entry[];
+}
+
+/**
+ * Several sheets of a round in one file, for staff to work on: who, the sheet's status, then the
+ * same line columns as one sheet's export. A sheet with no lines still gets a row, so everyone shows.
+ */
+export function sheetsCsv(sheets: SheetForCsv[], meta: CsvCell[][]): string {
+  const width = ENTRY_COLUMNS.length;
+  return toCsv([
+    ...meta,
+    ['อีเมลอาจารย์', 'ชื่ออาจารย์', 'สถานะใบ', ...ENTRY_COLUMNS.map((c) => c.label)],
+    ...sheets.flatMap((sheet) => {
+      const who = [sheet.lecturer.email, sheet.lecturer.name_th, sheet.status];
+      if (sheet.entries.length === 0) return [[...who, ...Array<CsvCell>(width).fill(null)]];
+      const items = new Map(rubricItems(sheet.form).map((row) => [row.item.id, row]));
+      return sheet.entries.map((entry) => {
+        const found = items.get(entry.item_id);
+        return [...who, ...entryRow(found?.item, found?.section ?? '', entry)];
+      });
+    }),
+  ]);
+}

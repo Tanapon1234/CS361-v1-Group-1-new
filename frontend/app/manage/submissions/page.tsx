@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import { RoundOverview } from '@/components/manage/round-overview';
-import { StaffSheets } from '@/components/manage/staff-sheets';
+import { StaffSheets, type SheetFilter } from '@/components/manage/staff-sheets';
 import {
   EmptyNote,
   PageHeader,
@@ -46,7 +46,7 @@ export default async function SubmissionsPage({
     return (
       <div className="space-y-6">
         <PageHeader title="ใบภาระงานอาจารย์" description="เลือกปี แล้วเปิดหรือ export ใบของอาจารย์ในสาขา" />
-        <StaffSheets me={user} roundId={intParam(params.round_id)} />
+        <StaffSheets me={user} roundId={intParam(params.round_id)} filter={(param(params.filter) ?? '') as SheetFilter} />
       </div>
     );
   }
