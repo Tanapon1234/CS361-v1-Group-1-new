@@ -474,9 +474,16 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
                                 {entry.teaching_offering_id && offeringById.get(entry.teaching_offering_id) ? (
                                   <p className="mt-1 text-xs text-ink-muted">
                                     รายวิชาที่ผูก:{' '}
-                                    <Link href="/manage/teaching-offerings" className={linkClass}>
-                                      {offeringLabel(offeringById.get(entry.teaching_offering_id)!)}
-                                    </Link>
+                                    {checking ? (
+                                      // the checker reads the course here; the owner's course list is not theirs to open
+                                      <span className="text-ink">
+                                        {offeringLabel(offeringById.get(entry.teaching_offering_id)!)}
+                                      </span>
+                                    ) : (
+                                      <Link href="/manage/teaching-offerings" className={linkClass}>
+                                        {offeringLabel(offeringById.get(entry.teaching_offering_id)!)}
+                                      </Link>
+                                    )}
                                   </p>
                                 ) : null}
                                 {entry.note ? (
