@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import { RoundOverview } from '@/components/manage/round-overview';
+import { StaffSheets } from '@/components/manage/staff-sheets';
 import {
   EmptyNote,
   PageHeader,
@@ -25,7 +26,7 @@ import {
   listRoundsWithState,
   listSubmissions,
 } from '@/lib/backend/api';
-import { canCreateSubmission, isLecturerOnly } from '@/lib/auth/permissions';
+import { canCreateSubmission, isLecturerOnly, isStaffOnly } from '@/lib/auth/permissions';
 import { currentLecturerId, getCurrentUser } from '@/lib/backend/client';
 import { SUBMISSION_STATUS_LABEL, formatDateTime, formatScore } from '@/lib/backend/labels';
 import type { SubmissionStatus } from '@/types/backend';
@@ -40,6 +41,15 @@ export default async function SubmissionsPage({
   const params = await searchParams;
   const me = await currentLecturerId();
   const user = await getCurrentUser().catch(() => null);
+  // Staff have no sheet of their own: they read the department's, a round at a time
+  if (user && isStaffOnly(user)) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="ใบภาระงานอาจารย์" description="เลือกปี แล้วเปิดหรือ export ใบของอาจารย์ในสาขา" />
+        <StaffSheets me={user} roundId={intParam(params.round_id)} />
+      </div>
+    );
+  }
   // A plain lecturer has only their own sheets: no "all" scope to pick
   const ownOnly = isLecturerOnly(user);
   const scope = !ownOnly && param(params.scope) === 'all' ? 'all' : 'mine';

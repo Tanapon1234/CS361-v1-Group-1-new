@@ -107,6 +107,15 @@ export default async function TeachingOfferingsPage({
         .map((group) => ({ group, count: group.items.filter((offering) => !offering.confirmed_by_owner).length }))
         .filter((row) => row.count > 0)
     : [];
+  // Who entered a course for the lecturer (staff), by name
+  const enteredByIds = [
+    ...new Set((result.data?.items ?? []).map((o) => o.entered_by).filter((id) => id && id !== lecturerId)),
+  ];
+  const enteredByName = new Map(
+    (await Promise.all(enteredByIds.map((id) => getLecturer(id).catch(() => null))))
+      .filter((person) => person !== null)
+      .map((person) => [person.lecturer_id, person.name_th]),
+  );
   const week = current ? timetableOf(current.items) : null;
   const untimed = current ? current.items.filter((offering) => offering.schedule.length === 0).length : 0;
 
@@ -267,6 +276,11 @@ export default async function TeachingOfferingsPage({
                 colour={colourOf(index)}
                 canChange={canChange}
                 canConfirm={isOwner && !offering.confirmed_by_owner}
+                enteredBy={
+                  offering.entered_by !== offering.lecturer_id
+                    ? (enteredByName.get(offering.entered_by) ?? 'เจ้าหน้าที่')
+                    : null
+                }
               />
             ))}
           </ul>
@@ -281,11 +295,14 @@ function CourseCard({
   colour,
   canChange,
   canConfirm,
+  enteredBy,
 }: {
   offering: TeachingOffering;
   colour: string;
   canChange: boolean;
   canConfirm: boolean;
+  /** Who added the course for the lecturer, when that was someone else */
+  enteredBy: string | null;
 }) {
   const hours = weeklyHours(offering.schedule);
   const facts = [
@@ -308,6 +325,7 @@ function CourseCard({
             ) : null}
           </div>
           {offering.title ? <p className="mt-0.5 text-sm text-ink">{offering.title}</p> : null}
+          {enteredBy ? <p className="mt-1 text-xs text-ink-muted">เพิ่มโดย {enteredBy}</p> : null}
           {!offering.confirmed_by_owner ? (
             <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-amber-800">
               <span aria-hidden className="size-2 rounded-full bg-amber-500" />
