@@ -3,14 +3,15 @@ import Link from 'next/link';
 
 import { createRound } from '@/app/manage/actions/workload';
 import { ActionForm } from '@/components/manage/action-form';
+import { CriteriaIndex, currentRound } from '@/components/manage/criteria-index';
 import { RoundsRubricTabs } from '@/components/manage/rounds-rubric-tabs';
 import { RoundFields } from '@/components/manage/round-fields';
 import { RoundStatusMark } from '@/components/manage/round-status';
 import type { RoundStatus } from '@/components/manage/round-status';
 import type { EvaluationRound } from '@/types/backend';
-import { EmptyNote, Notice, PageHeader, Section, StatusBadge, Table, Td, linkClass } from '@/components/manage/ui';
+import { EmptyNote, Notice, PageHeader, Section, Table, Td, linkClass } from '@/components/manage/ui';
 import { canManage, isAdmin, isLecturerOnly } from '@/lib/auth/permissions';
-import { listRounds, listRubricVersions, listSubmissions } from '@/lib/backend/api';
+import { getRubricForm, listRounds, listRubricVersions } from '@/lib/backend/api';
 import { getCurrentUser } from '@/lib/backend/client';
 import { formatDate, formatDateTime } from '@/lib/backend/labels';
 
@@ -23,76 +24,72 @@ function roundState(round: EvaluationRound): RoundStatus {
 }
 
 export default async function RoundsPage() {
-  const [rounds, versions, me] = await Promise.all([
-    listRounds(),
-    listRubricVersions(),
-    getCurrentUser(),
-  ]);
+  const [rounds, versions, me] = await Promise.all([listRounds(), listRubricVersions(), getCurrentUser()]);
   const versionCode = new Map(versions.items.map((v) => [v.id, v.code]));
-  // A plain lecturer only looks: which rounds exist and where their own sheet stands
+  // A plain lecturer cannot manage rounds: for them this page is where each round's criteria are read
   const ownOnly = isLecturerOnly(me);
-  const mine = ownOnly && me ? await listSubmissions({ lecturer_id: me.lecturer.lecturer_id }) : null;
-  const myByRound = new Map((mine?.items ?? []).map((submission) => [submission.round_id, submission]));
+  const current = ownOnly ? currentRound(rounds.items) : null;
+  const currentForm = current ? await getRubricForm(current.rubric_version_id) : null;
 
   return (
     <div className="space-y-6">
       {isAdmin(me) ? <RoundsRubricTabs current="rounds" /> : null}
       <PageHeader
-        title="รอบประเมิน"
+        title={ownOnly ? 'เกณฑ์ประเมิน' : 'รอบประเมิน'}
         description={
-          ownOnly
-            ? 'ดูว่ามีรอบไหนบ้างและใบภาระงานของคุณในแต่ละรอบ (แก้ไขรอบไม่ได้)'
-            : 'เปิด/ปิดรอบ ดูใบภาระงานในรอบ และสรุปคะแนน'
+          ownOnly ? 'เกณฑ์ที่ใช้คิดคะแนนภาระงานของแต่ละรอบ เลือกรอบเพื่อดูเกณฑ์ทั้งหมด' : 'เปิด/ปิดรอบ ดูใบภาระงานในรอบ และสรุปคะแนน'
         }
       />
 
-      <Section title="รอบทั้งหมด">
-        {rounds.items.length === 0 ? (
-          <EmptyNote>ยังไม่มีรอบ</EmptyNote>
-        ) : (
-          <Table head={['รอบ', 'ช่วงผลงาน', ownOnly ? 'ใบภาระงานของฉัน' : 'เกณฑ์', 'กำหนดส่ง', 'สถานะ', '']}>
-            {rounds.items.map((round) => (
-              <tr key={round.id}>
-                <Td className="font-medium text-ink">
-                  <Link href={`/manage/rounds/${round.id}`} className="hover:text-brand">
-                    {round.name_th}
-                  </Link>
-                </Td>
-                <Td>
-                  {formatDate(round.period_start)} – {formatDate(round.period_end)}
-                </Td>
-                <Td>
-                  {ownOnly ? (
-                    myByRound.get(round.id) ? (
-                      <StatusBadge status={myByRound.get(round.id)!.status} />
-                    ) : (
-                      <span className="text-ink-muted">ยังไม่ได้สร้าง</span>
-                    )
-                  ) : (
-                    (versionCode.get(round.rubric_version_id) ?? '–')
-                  )}
-                </Td>
-                <Td>{formatDateTime(round.submit_due_at)}</Td>
-                <Td>
-                  <RoundStatusMark status={roundState(round)} />
-                </Td>
-                <Td>
-                  <Link href={`/manage/rounds/${round.id}/criteria`} className={linkClass}>
-                    ดูเกณฑ์
-                  </Link>
-                </Td>
-              </tr>
-            ))}
-          </Table>
-        )}
-      </Section>
+      {ownOnly ? (
+        <CriteriaIndex
+          rounds={rounds.items}
+          current={current}
+          form={currentForm}
+          stateOf={roundState}
+          versionCode={versionCode}
+        />
+      ) : (
+        <Section title="รอบทั้งหมด">
+          {rounds.items.length === 0 ? (
+            <EmptyNote>ยังไม่มีรอบ</EmptyNote>
+          ) : (
+            <Table head={['รอบ', 'ช่วงผลงาน', 'ฉบับเกณฑ์', 'กำหนดส่ง', 'สถานะ', '']}>
+              {rounds.items.map((round) => (
+                <tr key={round.id}>
+                  <Td className="font-medium text-ink">
+                    <Link href={`/manage/rounds/${round.id}`} className="hover:text-brand">
+                      {round.name_th}
+                    </Link>
+                  </Td>
+                  <Td>
+                    {formatDate(round.period_start)} – {formatDate(round.period_end)}
+                  </Td>
+                  <Td>{versionCode.get(round.rubric_version_id) ?? '–'}</Td>
+                  <Td>{formatDateTime(round.submit_due_at)}</Td>
+                  <Td>
+                    <RoundStatusMark status={roundState(round)} />
+                  </Td>
+                  <Td>
+                    <Link href={`/manage/rounds/${round.id}/criteria`} className={linkClass}>
+                      ดูเกณฑ์
+                    </Link>
+                  </Td>
+                </tr>
+              ))}
+            </Table>
+          )}
+        </Section>
+      )}
 
       {canManage(me) ? (
         <Section title="เปิดรอบใหม่">
           {versions.items.length === 0 ? (
             <Notice>
               ต้องมีเกณฑ์ภาระงานก่อน สร้างได้ที่{' '}
-              <Link href="/manage/rubrics" className={linkClass}>เกณฑ์ภาระงาน</Link>
+              <Link href="/manage/rubrics" className={linkClass}>
+                เกณฑ์ภาระงาน
+              </Link>
             </Notice>
           ) : (
             <ActionForm action={createRound} submitLabel="สร้างรอบ">
