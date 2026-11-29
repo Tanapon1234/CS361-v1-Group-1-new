@@ -101,6 +101,12 @@ export default async function TeachingOfferingsPage({
   const latestYear = Math.max(0, ...rounds.items.map((round) => round.academic_year)) || undefined;
   const lecturerQuery = !isOwner ? lecturerId : undefined;
 
+  // Terms with courses someone else added for the owner, waiting for the owner's confirmation
+  const waiting = isOwner
+    ? groups
+        .map((group) => ({ group, count: group.items.filter((offering) => !offering.confirmed_by_owner).length }))
+        .filter((row) => row.count > 0)
+    : [];
   const week = current ? timetableOf(current.items) : null;
   const untimed = current ? current.items.filter((offering) => offering.schedule.length === 0).length : 0;
 
@@ -173,6 +179,24 @@ export default async function TeachingOfferingsPage({
         }
       />
 
+      {waiting.length > 0 ? (
+        <p className="text-sm text-ink" role="status">
+          <span className="font-medium text-brand">
+            มีรายวิชาที่เจ้าหน้าที่เพิ่มให้ รอคุณยืนยัน {waiting.reduce((sum, row) => sum + row.count, 0)} วิชา
+          </span>{' '}
+          ใน{' '}
+          {waiting.map((row, index) => (
+            <span key={row.group.key}>
+              {index > 0 ? ', ' : ''}
+              <Link href={withQuery(PATH, { term: row.group.key })} className={linkClass}>
+                {termTab(row.group)} ({row.count})
+              </Link>
+            </span>
+          ))}{' '}
+          ตรวจแล้วกด ยืนยัน ที่วิชานั้น
+        </p>
+      ) : null}
+
       {lecturers ? (
         <form className="flex flex-wrap items-end gap-2">
           <Field label="ดูของอาจารย์" className="min-w-52 flex-1 sm:max-w-sm">
@@ -209,6 +233,10 @@ export default async function TeachingOfferingsPage({
                 items={groups.map((group) => ({
                   href: withQuery(PATH, { lecturer: lecturerQuery, term: group.key }),
                   label: termTab(group),
+                  badge: {
+                    count: group.items.filter((offering) => !offering.confirmed_by_owner).length,
+                    label: 'รอยืนยัน',
+                  },
                 }))}
               />
             ) : null}

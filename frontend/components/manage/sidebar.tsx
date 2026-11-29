@@ -23,6 +23,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
+
+import { CountBadge } from '@/components/manage/count-badge';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 
@@ -38,6 +40,8 @@ export interface SidebarAccess {
   staffOnly: boolean;
   /** Own lecturer id, for the "my profile" link */
   selfId: string | null;
+  /** Courses someone else (staff) added for this lecturer, waiting for them to confirm */
+  pendingOfferings: { count: number; href: string } | null;
 }
 
 interface Item {
@@ -50,6 +54,10 @@ interface Item {
   alsoActiveOn?: string[];
   /** A different label for admins (they get more on the page) */
   adminLabel?: string;
+  /** Where the link goes when that differs from `href` (e.g. straight to the term to check) */
+  linkHref?: string;
+  /** A count of things waiting, shown in red */
+  badge?: number;
 }
 
 type Group = { title: string; items: Item[] };
@@ -200,7 +208,7 @@ function NavGroups({
               return (
                 <li key={item.href}>
                   <Link
-                    href={item.href}
+                    href={item.linkHref ?? item.href}
                     onClick={onNavigate}
                     aria-current={current ? 'page' : undefined}
                     className={`relative flex min-h-10 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors lg:min-h-9 ${
@@ -210,7 +218,10 @@ function NavGroups({
                     }`}
                   >
                     <Icon aria-hidden size={18} strokeWidth={1.5} className="shrink-0" />
-                    <span className="min-w-0 truncate">{admin && item.adminLabel ? item.adminLabel : item.label}</span>
+                    <span className="min-w-0 flex-1 truncate">
+                      {admin && item.adminLabel ? item.adminLabel : item.label}
+                    </span>
+                    {item.badge ? <CountBadge count={item.badge} label="รอยืนยัน" /> : null}
                   </Link>
                 </li>
               );
@@ -229,7 +240,16 @@ export function ManageSidebar({ access }: { access: SidebarAccess }) {
       ? lecturerGroups(access.selfId)
       : fullGroups(access.selfId);
   const groups = source
-    .map((group) => ({ ...group, items: group.items.filter((item) => !item.needs || access[item.needs]) }))
+    .map((group) => ({
+      ...group,
+      items: group.items
+        .filter((item) => !item.needs || access[item.needs])
+        .map((item) =>
+          item.href === '/manage/teaching-offerings' && access.pendingOfferings && !access.staffOnly
+            ? { ...item, linkHref: access.pendingOfferings.href, badge: access.pendingOfferings.count }
+            : item,
+        ),
+    }))
     .filter((group) => group.items.length > 0);
   const pathname = usePathname();
   const active = activeHref(groups, pathname);

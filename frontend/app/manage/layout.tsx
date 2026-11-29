@@ -15,7 +15,9 @@ import {
   isStaffOnly,
   mayAssess,
 } from '@/lib/auth/permissions';
+import { listTeachingOfferings } from '@/lib/backend/api';
 import { BackendError, getCurrentUser } from '@/lib/backend/client';
+import { termGroups } from '@/lib/timetable';
 import { ROLE_LABEL } from '@/lib/backend/labels';
 import type { Me } from '@/types/backend';
 
@@ -90,6 +92,15 @@ async function CurrentUserBar() {
 
 export default async function ManageLayout({ children }: { children: ReactNode }) {
   const me = await getCurrentUser().catch(() => null);
+  // Courses staff added for this lecturer that wait for them: a red count on the menu, linking
+  // straight to the first term that has one
+  const pending =
+    me && !isStaffOnly(me)
+      ? (await listTeachingOfferings(me.lecturer.lecturer_id).catch(() => null))?.items.filter(
+          (offering) => !offering.confirmed_by_owner,
+        ) ?? []
+      : [];
+  const pendingTerm = termGroups(pending)[0];
   return (
     <div>
       <CurrentUserBar />
@@ -103,6 +114,9 @@ export default async function ManageLayout({ children }: { children: ReactNode }
               admin: isAdmin(me),
               lecturerOnly: isLecturerOnly(me),
               staffOnly: isStaffOnly(me),
+              pendingOfferings: pendingTerm
+                ? { count: pending.length, href: `/manage/teaching-offerings?term=${pendingTerm.key}` }
+                : null,
               selfId: me?.lecturer.lecturer_id ?? null,
             }}
           />
