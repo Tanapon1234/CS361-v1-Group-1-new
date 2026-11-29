@@ -6,7 +6,6 @@ import { ActionForm } from '@/components/manage/action-form';
 import { CriteriaIndex, currentRound } from '@/components/manage/criteria-index';
 import { RoundsRubricTabs } from '@/components/manage/rounds-rubric-tabs';
 import { RoundFields } from '@/components/manage/round-fields';
-import { RoundStatusMark } from '@/components/manage/round-status';
 import type { RoundStatus } from '@/components/manage/round-status';
 import type { EvaluationRound } from '@/types/backend';
 import { EmptyNote, Notice, PageHeader, Section, Table, Td, linkClass } from '@/components/manage/ui';
@@ -54,10 +53,11 @@ export default async function RoundsPage() {
           {rounds.items.length === 0 ? (
             <EmptyNote>ยังไม่มีรอบ</EmptyNote>
           ) : (
-            <Table head={['รอบ', 'ช่วงผลงาน', 'ฉบับเกณฑ์', 'กำหนดส่ง', 'สถานะ', '']}>
+            <Table head={['รอบ', 'ช่วงผลงาน', 'ฉบับเกณฑ์', 'กำหนดส่ง', '']}>
               {rounds.items.map((round) => (
                 <tr key={round.id}>
-                  <Td className="font-medium text-ink">
+                  {/* A closed round recedes and says so where its deadline would be; no status badge */}
+                  <Td className={`font-medium ${round.is_open ? 'text-ink' : 'text-ink-muted'}`}>
                     <Link href={`/manage/rounds/${round.id}`} className="hover:text-brand">
                       {round.name_th}
                     </Link>
@@ -66,9 +66,17 @@ export default async function RoundsPage() {
                     {formatDate(round.period_start)} – {formatDate(round.period_end)}
                   </Td>
                   <Td>{versionCode.get(round.rubric_version_id) ?? '–'}</Td>
-                  <Td>{formatDateTime(round.submit_due_at)}</Td>
                   <Td>
-                    <RoundStatusMark status={roundState(round)} />
+                    {roundState(round) === 'closed' ? (
+                      <span className="text-ink-muted">ปิดรอบแล้ว</span>
+                    ) : (
+                      <>
+                        {formatDateTime(round.submit_due_at)}
+                        {roundState(round) === 'overdue' ? (
+                          <span className="block text-xs text-ink-muted">เลยกำหนดแล้ว</span>
+                        ) : null}
+                      </>
+                    )}
                   </Td>
                   <Td>
                     <Link href={`/manage/rounds/${round.id}/criteria`} className={linkClass}>

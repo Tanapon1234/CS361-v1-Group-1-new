@@ -3,7 +3,6 @@ import type { Metadata } from 'next';
 import { createReviewerAssignments, deleteReviewerAssignment } from '@/app/manage/actions/review';
 import { ActionForm } from '@/components/manage/action-form';
 import { ReviewerAssignForm } from '@/components/manage/reviewer-assign-form';
-import { RoundStatusMark, roundStatusRail } from '@/components/manage/round-status';
 import { Badge, EmptyNote, Notice, PageHeader, Section } from '@/components/manage/ui';
 import { isExecutive } from '@/lib/auth/permissions';
 import { listLecturers, listReviewerAssignments, listRoundsWithState, MAX_PAGE, settle } from '@/lib/backend/api';
@@ -90,13 +89,10 @@ export default async function ReviewAssignmentsPage() {
           <div className="space-y-4">
             {groups.map((round, index) => (
               // Newest round open, the others folded
-              <details key={round.id} open={index === 0} className={`group overflow-hidden rounded-xl border border-line ${roundStatusRail('open')}`}>
+              <details key={round.id} open={index === 0} className="group overflow-hidden rounded-xl border border-line">
                 <summary className="flex cursor-pointer list-none items-start justify-between gap-3 bg-surface-alt px-4 py-4">
                   <div className="min-w-0">
                     <p className="font-semibold text-ink">{round.name}</p>
-                    <div className="mt-1">
-                      <RoundStatusMark status="open" />
-                    </div>
                   </div>
                   <span aria-hidden className="mt-1 shrink-0 text-ink-muted transition-transform group-open:rotate-180">
                     ▾

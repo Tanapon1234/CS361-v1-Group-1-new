@@ -1,6 +1,5 @@
 import Link from 'next/link';
 
-import { RoundStatusMark } from '@/components/manage/round-status';
 import type { RoundStatus } from '@/components/manage/round-status';
 import { EmptyNote, StatusBadge, buttonClass, rowHoverClass, secondaryButtonClass } from '@/components/manage/ui';
 import type { EvaluationRound, MyReviewAssignment } from '@/types/backend';
@@ -34,8 +33,9 @@ export function ReviewRounds({
         return (
           <section key={roundId} aria-label={found?.round.name_th ?? `รอบ #${roundId}`}>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-2">
-              <h3 className="text-base font-semibold text-ink">{found?.round.name_th ?? `รอบ #${roundId}`}</h3>
-              {found ? <RoundStatusMark status={found.state} /> : null}
+              <h3 className={`text-base font-semibold ${closed ? 'text-ink-muted' : 'text-ink'}`}>
+                {found?.round.name_th ?? `รอบ #${roundId}`}
+              </h3>
               <span className="text-[13px] text-ink-muted tabular-nums">
                 ต้องตรวจ {people.length} คน · รอคุณตรวจ {waiting} ใบ{closed ? ' · รอบปิดแล้ว ดูได้อย่างเดียว' : ''}
               </span>
