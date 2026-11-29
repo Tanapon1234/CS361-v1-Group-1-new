@@ -3,12 +3,7 @@
 import { startTransition, useCallback, useMemo, useState } from 'react';
 
 import { ActionForm, type ActionState, type FormAction } from '@/components/manage/action-form';
-import {
-  RoundStatusMark,
-  roundStatusHint,
-  roundStatusRail,
-  type RoundStatus,
-} from '@/components/manage/round-status';
+import { roundStatusHint, type RoundStatus } from '@/components/manage/round-status';
 import { Notice, inputClass } from '@/components/manage/ui';
 
 export interface PickLecturer {
@@ -171,7 +166,7 @@ export function ReviewerAssignForm({
               return (
                 <label
                   key={candidate.id}
-                  className={`${ROW} ${roundStatusRail(candidate.state)} ${
+                  className={`${ROW} ${
                     usable ? '' : 'cursor-not-allowed bg-surface-alt'
                   } ${roundId === candidate.id ? 'bg-brand-soft' : ''}`}
                 >
@@ -183,9 +178,8 @@ export function ReviewerAssignForm({
                     className="size-5 shrink-0 accent-brand"
                   />
                   <span className="min-w-0 flex-1 py-0.5">
-                    <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-                      <span className={`font-semibold ${usable ? 'text-ink' : 'text-ink-muted'}`}>{candidate.name}</span>
-                      <RoundStatusMark status={candidate.state} />
+                    <span className={`block font-semibold ${usable ? 'text-ink' : 'text-ink-muted'}`}>
+                      {candidate.name}
                     </span>
                     <span className="mt-0.5 block text-[13px] text-ink-muted">{candidate.period}</span>
                     <span className="block text-[13px] text-ink-muted">
@@ -208,7 +202,10 @@ export function ReviewerAssignForm({
           aria-label="ค้นหาอาจารย์ผู้ตรวจ"
           className={`${inputClass} min-h-11`}
         />
-        <div role="radiogroup" className="max-h-64 divide-y divide-line-soft overflow-y-auto rounded-lg border border-line">
+        <div
+          role="radiogroup"
+          className="max-h-64 divide-y divide-line-soft overflow-y-auto rounded-lg border border-line"
+        >
           {reviewerChoices.length === 0 ? (
             <p className="px-3 py-4 text-sm text-ink-muted">ไม่พบอาจารย์</p>
           ) : (
@@ -222,7 +219,9 @@ export function ReviewerAssignForm({
                 />
                 <span className="min-w-0">
                   <span className="block truncate text-ink">{lecturer.name}</span>
-                  {lecturer.email ? <span className="block truncate text-xs text-ink-muted">{lecturer.email}</span> : null}
+                  {lecturer.email ? (
+                    <span className="block truncate text-xs text-ink-muted">{lecturer.email}</span>
+                  ) : null}
                 </span>
               </label>
             ))
@@ -245,7 +244,8 @@ export function ReviewerAssignForm({
             />
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <p aria-live="polite" className="text-ink-muted">
-                เลือกแล้ว <strong className="text-ink">{count}</strong> คน · อาจารย์ผู้ตรวจ: {reviewer.name}{round ? ` · ${round.name}` : ''}
+                เลือกแล้ว <strong className="text-ink">{count}</strong> คน · อาจารย์ผู้ตรวจ: {reviewer.name}
+                {round ? ` · ${round.name}` : ''}
               </p>
               <div className="flex gap-2">
                 <button

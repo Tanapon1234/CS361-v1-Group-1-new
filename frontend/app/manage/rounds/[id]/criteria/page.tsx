@@ -2,47 +2,14 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
-import { itemSummary } from '@/components/manage/rubric-summary';
-import { Badge, EmptyNote, PageHeader, Section, Stat, linkClass } from '@/components/manage/ui';
+import { CategoryBlock, CategoryCaps } from '@/components/manage/rubric-view';
+import { EmptyNote, PageHeader, Stat, linkClass } from '@/components/manage/ui';
 import { isAdmin, isLecturerOnly } from '@/lib/auth/permissions';
 import { getRound, getRubricForm } from '@/lib/backend/api';
 import { getCurrentUser } from '@/lib/backend/client';
 import { formatDate, formatNumber } from '@/lib/backend/labels';
-import type { RubricFormSection } from '@/types/backend';
 
 export const metadata: Metadata = { title: 'เกณฑ์ของรอบ' };
-
-function SectionView({ section }: { section: RubricFormSection }) {
-  const items = section.items.filter((item) => item.is_active);
-  return (
-    <div className="rounded-lg border border-line-soft p-3">
-      <div className="flex flex-wrap items-baseline gap-2">
-        <p className="font-semibold text-ink">
-          {section.code} {section.name_th}
-        </p>
-        {section.cap !== null ? <Badge>เพดาน {formatNumber(section.cap)}</Badge> : null}
-        {section.max_entries !== null ? <Badge>ไม่เกิน {section.max_entries} แถว</Badge> : null}
-      </div>
-      {items.length > 0 ? (
-        <ul className="mt-2 space-y-1.5">
-          {items.map((item) => (
-            <li key={item.id} className="rounded-lg bg-surface-alt px-3 py-2">
-              <p className="font-medium text-ink">{item.label_th}</p>
-              <p className="text-[13px] text-ink-muted">{itemSummary(item)}</p>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {section.children.length > 0 ? (
-        <div className="mt-3 space-y-3 border-l-2 border-line-soft pl-3">
-          {section.children.map((child) => (
-            <SectionView key={child.id} section={child} />
-          ))}
-        </div>
-      ) : null}
-    </div>
-  );
-}
 
 /** Read-only criteria of the rubric version a round uses; open to every signed-in user */
 export default async function RoundCriteriaPage({ params }: { params: Promise<{ id: string }> }) {
@@ -54,40 +21,63 @@ export default async function RoundCriteriaPage({ params }: { params: Promise<{ 
   if (!form) notFound();
 
   return (
-    <div className="space-y-6">
+    <div className="max-w-4xl space-y-10">
       <PageHeader
         title={`เกณฑ์ของ${round.name_th}`}
         description={`ฉบับ ${form.code}${form.approved_meeting ? ` · อนุมัติ ${form.approved_meeting}` : ''}${form.approved_on ? ` (${formatDate(form.approved_on)})` : ''}`}
-        back={
-          isLecturerOnly(me)
-            ? { href: '/manage/submissions', label: 'ใบภาระงานของฉัน' }
-            : { href: '/manage/rounds', label: 'รอบประเมิน' }
-        }
+        back={{ href: '/manage/rounds', label: isLecturerOnly(me) ? 'เกณฑ์ประเมิน' : 'รอบประเมิน' }}
       />
 
-      <Section title="ค่ารวมของเกณฑ์">
+      <section aria-labelledby="pass-heading" className="space-y-6">
+        <h2 id="pass-heading" className="sr-only">
+          เกณฑ์ผ่านและวิธีคิดคะแนน
+        </h2>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <Stat label="คะแนนฐาน" value={formatNumber(form.base_points)} />
-          <Stat label="เพดานรวม" value={formatNumber(form.overall_cap)} />
-          <Stat label="คะแนนขั้นต่ำ" value={formatNumber(form.min_required)} />
+          <Stat label="คะแนนขั้นต่ำที่ต้องได้" value={formatNumber(form.min_required)} />
           <Stat label="หน่วยกิตสอนขั้นต่ำ" value={formatNumber(form.min_teaching_credits)} />
+          <Stat label="ทั้งใบนับได้ไม่เกิน" value={formatNumber(form.overall_cap)} />
+          <Stat
+            label="คะแนนฐาน"
+            value={formatNumber(form.base_points)}
+            hint={`น้ำหนัก 1 = ${formatNumber(form.base_points)} คะแนน`}
+          />
         </div>
-      </Section>
-
-      {form.categories.length === 0 ? <EmptyNote>เกณฑ์ฉบับนี้ยังไม่มีหมวด</EmptyNote> : null}
-      {form.categories.map((category) => (
-        <Section
-          key={category.id}
-          title={`หมวด ${category.code} ${category.name_th}`}
-          description={`เพดานหมวด ${formatNumber(category.cap)} คะแนน`}
-        >
-          <div className="space-y-3">
-            {category.sections.length === 0 ? <EmptyNote>ยังไม่มีข้อในหมวดนี้</EmptyNote> : null}
-            {category.sections.map((section) => (
-              <SectionView key={section.id} section={section} />
-            ))}
+        <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
+          <div>
+            <dt className="font-medium text-ink">คะแนนของแต่ละแถว</dt>
+            <dd className="mt-0.5 text-ink-muted">คะแนนต่อหน่วย × จำนวน และคูณสัดส่วนการมีส่วนร่วม (%) ถ้าข้อนั้นคิดตามสัดส่วน</dd>
           </div>
-        </Section>
+          <div>
+            <dt className="font-medium text-ink">ข้อที่ผู้บริหารให้ค่า</dt>
+            <dd className="mt-0.5 text-ink-muted">ได้ 0 คะแนนจนกว่าจะมีผู้ประเมิน แล้วใช้ค่าที่ให้ในช่วงที่กำหนด</dd>
+          </div>
+          <div>
+            <dt className="font-medium text-ink">เพดาน</dt>
+            <dd className="mt-0.5 text-ink-muted">
+              ตัดทีละชั้น: ข้อ แล้วหมวด แล้วทั้งใบไม่เกิน {formatNumber(form.overall_cap)} คะแนน
+            </dd>
+          </div>
+          <div>
+            <dt className="font-medium text-ink">ผ่านเกณฑ์</dt>
+            <dd className="mt-0.5 text-ink-muted">
+              คะแนนหลังตัดเพดานถึง {formatNumber(form.min_required)} และหน่วยกิตสอนถึง{' '}
+              {formatNumber(form.min_teaching_credits)}
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      {form.categories.length === 0 ? (
+        <EmptyNote>เกณฑ์ฉบับนี้ยังไม่มีหมวด</EmptyNote>
+      ) : (
+        <nav aria-label="หมวดของเกณฑ์">
+          <h2 className="mb-2 text-sm font-semibold text-ink">เพดานแต่ละหมวด</h2>
+          <CategoryCaps categories={form.categories} hrefFor={(category) => `#category-${category.id}`} />
+        </nav>
+      )}
+
+      {form.categories.map((category) => (
+        <CategoryBlock key={category.id} category={category} basePoints={form.base_points} />
       ))}
 
       {isAdmin(me) ? (

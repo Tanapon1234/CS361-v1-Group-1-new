@@ -13,6 +13,7 @@ import {
   Gauge,
   History,
   House,
+  ListChecks,
   Menu,
   ScrollText,
   ShieldCheck,
@@ -127,7 +128,7 @@ function lecturerGroups(selfId: string | null): Group[] {
         { href: '/manage/submissions', label: 'ใบภาระงานของฉัน', icon: FileText },
         { href: '/manage/summary', label: 'สรุปภาระงานของฉัน', icon: ChartColumn },
         { href: '/manage/teaching-offerings', label: 'รายวิชาที่ฉันสอน', icon: BookOpen },
-        { href: '/manage/rounds', label: 'รอบประเมิน', icon: CalendarRange, alsoActiveOn: ['/manage/rubrics'] },
+        { href: '/manage/rounds', label: 'เกณฑ์ประเมิน', icon: ListChecks, alsoActiveOn: ['/manage/rubrics'] },
       ],
     },
     {

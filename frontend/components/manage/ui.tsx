@@ -194,7 +194,7 @@ export function EmptyNote({ children }: { children: ReactNode }) {
   );
 }
 
-/** Icon and pill colours per sheet status, same pill shape as the round's RoundStatusMark */
+/** Icon and pill colours per sheet status */
 const STATUS_LOOK: Record<SubmissionStatus, { icon: LucideIcon; tone: string }> = {
   draft: { icon: PencilLine, tone: 'bg-zinc-100 text-zinc-700 ring-zinc-500/20' },
   submitted: { icon: Send, tone: 'bg-sky-50 text-sky-800 ring-sky-600/20' },
