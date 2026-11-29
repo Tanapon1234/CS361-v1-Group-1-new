@@ -36,7 +36,7 @@ import {
 import { ActionForm } from '@/components/manage/action-form';
 import { CsvImport } from '@/components/manage/csv-import';
 import { EntryFields } from '@/components/manage/entry-fields';
-import { ReviewCheck } from '@/components/manage/review-check';
+import { ApproveGate, FillReturnNotes, ReviewMark } from '@/components/manage/review-marks';
 import { FormDialog } from '@/components/manage/form-dialog';
 import { FileUpload } from '@/components/manage/file-upload';
 import { ScoreRing } from '@/components/manage/next-task';
@@ -430,11 +430,6 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
                           >
                             <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
                               <div className="min-w-0 flex-1 basis-60">
-                                {checking ? (
-                                  <div className="float-right -mt-2.5 ml-3">
-                                    <ReviewCheck sheetId={id} entryId={entry.id} />
-                                  </div>
-                                ) : null}
                                 <p className="text-xs text-ink-muted">
                                   {section?.code} {section?.name_th}
                                 </p>
@@ -565,6 +560,8 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
                                 />
                               ) : null}
                             </div>
+
+                            {checking ? <ReviewMark sheetId={id} entryId={entry.id} /> : null}
 
                             {(isOwner && !entry.confirmed_by_owner && EDITABLE_STATUSES.includes(submission.status) && !lock) ||
                             editable ? (
@@ -733,6 +730,7 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
                   รับรองใบนี้
                 </h3>
                 <p className="mt-1 text-xs text-ink-muted">ลงนามในฐานะ {SIGNER_ROLE_LABEL[step.role]}</p>
+                <ApproveGate sheetId={id}>
                 <ActionForm
                   action={signSubmission.bind(null, id, 'approved')}
                   submitLabel={
@@ -748,6 +746,7 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
                     <textarea name="comment" rows={2} maxLength={2000} className={inputClass} />
                   </Field>
                 </ActionForm>
+                </ApproveGate>
               </div>
               {step.canReturn ? (
                 <div className="rounded-2xl border border-red-600/15 bg-red-50/40 p-5">
@@ -771,6 +770,15 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
                     <Field label="เหตุผล *">
                       <textarea name="comment" rows={2} required maxLength={2000} className={inputClass} />
                     </Field>
+                    <FillReturnNotes
+                      sheetId={id}
+                      lines={submission.entries.map((entry) => ({
+                        id: entry.id,
+                        label: [items.get(entry.item_id)?.label_th ?? `ข้อ ${entry.item_id}`, entry.title]
+                          .filter(Boolean)
+                          .join(' · '),
+                      }))}
+                    />
                   </ActionForm>
                 </div>
               ) : null}
