@@ -71,7 +71,7 @@ export default async function RoundCriteriaPage({ params }: { params: Promise<{ 
         <EmptyNote>เกณฑ์ฉบับนี้ยังไม่มีหมวด</EmptyNote>
       ) : (
         <nav aria-label="หมวดของเกณฑ์">
-          <p className="mb-2 text-sm font-semibold text-ink">เพดานแต่ละหมวด</p>
+          <h2 className="mb-2 text-sm font-semibold text-ink">เพดานแต่ละหมวด</h2>
           <CategoryCaps categories={form.categories} hrefFor={(category) => `#category-${category.id}`} />
         </nav>
       )}

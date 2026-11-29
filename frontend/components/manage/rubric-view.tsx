@@ -70,12 +70,12 @@ function ItemRow({ item, basePoints }: { item: RubricItem; basePoints: number })
   return (
     <li className="flex items-start justify-between gap-4 py-3">
       <div className="min-w-0">
-        <p className="text-sm font-medium text-ink">{item.label_th}</p>
-        {meta ? <p className="mt-0.5 text-[13px] leading-relaxed text-ink-muted">{meta}</p> : null}
+        <p className="text-[15px] font-medium text-ink">{item.label_th}</p>
+        {meta ? <p className="mt-0.5 text-sm leading-relaxed text-ink-muted">{meta}</p> : null}
       </div>
       <p className="shrink-0 text-right">
         <span className="block text-lg font-semibold tabular-nums text-ink">{points.figure}</span>
-        <span className="block text-xs text-ink-muted">{points.per}</span>
+        <span className="block text-[13px] text-ink-muted">{points.per}</span>
       </p>
     </li>
   );
