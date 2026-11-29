@@ -3,6 +3,7 @@ import Link from 'next/link';
 
 import { Tabs } from '@/components/manage/ui';
 import { listDepartments } from '@/lib/backend/api';
+import { getCurrentUser } from '@/lib/backend/client';
 import type { Lecturer } from '@/types/backend';
 
 /** The lecturer's photo, or a quiet placeholder when none is uploaded */
@@ -29,7 +30,9 @@ function Portrait({ lecturer }: { lecturer: Lecturer }) {
 /** Header + tabs shared by the three /manage/lecturers/[id] pages */
 export async function LecturerHeader({ lecturer, current }: { lecturer: Lecturer; current: string }) {
   const base = `/manage/lecturers/${lecturer.lecturer_id}`;
-  const departments = await listDepartments();
+  const [departments, me] = await Promise.all([listDepartments(), getCurrentUser()]);
+  // Your own profile is reached from the sidebar, not from the list, so it has no way back to the list
+  const own = me?.lecturer.lecturer_id === lecturer.lecturer_id;
   const department = departments.items.find((d) => d.id === lecturer.department_id);
   const affiliation = [lecturer.rank, department ? `สาขา${department.name_th}` : null].filter(Boolean).join(' · ');
   const phone = [lecturer.phone, lecturer.phone_extension ? `ต่อ ${lecturer.phone_extension}` : null]
@@ -44,12 +47,14 @@ export async function LecturerHeader({ lecturer, current }: { lecturer: Lecturer
   return (
     <>
       <header className="mb-8">
-        <Link
-          href="/manage/lecturers"
-          className="mb-4 inline-block text-sm font-medium text-ink-muted hover:text-brand"
-        >
-          ← รายชื่ออาจารย์
-        </Link>
+        {own ? null : (
+          <Link
+            href="/manage/lecturers"
+            className="mb-4 inline-block text-sm font-medium text-ink-muted hover:text-brand"
+          >
+            ← รายชื่ออาจารย์
+          </Link>
+        )}
         <div className="flex items-start gap-4 sm:gap-6">
           <Portrait lecturer={lecturer} />
           <div className="min-w-0 sm:pt-1">

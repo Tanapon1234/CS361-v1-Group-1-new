@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { ExternalLink, Plus } from 'lucide-react';
+import { ExternalLink, PencilLine, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
@@ -110,7 +110,7 @@ function shortUrl(url: string) {
 
 /** The quiet text button that opens a row's edit dialog */
 const rowEditClass =
-  'shrink-0 rounded-md px-2 py-1 text-sm text-ink-muted transition-colors hover:bg-line-soft hover:text-ink';
+  'inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-sm text-ink-muted transition-colors hover:bg-line-soft hover:text-ink';
 const addClass = `${secondaryButtonClass} mt-4 inline-flex items-center gap-1.5`;
 
 export default async function LecturerAcademicPage({ params }: { params: Promise<{ id: string }> }) {
@@ -143,64 +143,62 @@ export default async function LecturerAcademicPage({ params }: { params: Promise
     <div className="space-y-10 [&>nav+section]:border-t-0 [&>nav+section]:pt-0">
       <LecturerHeader lecturer={lecturer} current={`/manage/lecturers/${id}/academic`} />
 
-      <Section
-        title="หัวข้อวิจัยที่สนใจ"
-        description={
-          admin ? (
-            <>
-              เลือกจากรายการกลาง เพิ่มรายการได้ที่{' '}
-              <Link href="/manage/research-interests" className={linkClass}>
-                หัวข้อวิจัย
-              </Link>
-            </>
-          ) : (
-            'เลือกจากรายการกลาง ถ้าไม่มีหัวข้อที่ต้องการ แจ้งผู้ดูแลระบบ'
-          )
-        }
-      >
-        {interests.error || allInterests.error ? (
+      {interests.error || allInterests.error ? (
+        <Section title="หัวข้อวิจัยที่สนใจ">
           <Notice tone="error">{interests.error ?? allInterests.error}</Notice>
-        ) : (
-          <TagPicker
-            name="research_interest_ids"
-            noun="หัวข้อ"
-            options={(allInterests.data?.items ?? []).map((i) => ({ id: i.research_interest_id, label: i.name }))}
-            chosen={[...chosenInterests]}
-            action={replaceLecturerResearchInterests.bind(null, id)}
-            editable={editable}
-          />
-        )}
-      </Section>
+        </Section>
+      ) : (
+        <TagPicker
+          title="หัวข้อวิจัยที่สนใจ"
+          description={
+            admin ? (
+              <>
+                เลือกจากรายการกลาง เพิ่มรายการได้ที่{' '}
+                <Link href="/manage/research-interests" className={linkClass}>
+                  หัวข้อวิจัย
+                </Link>
+              </>
+            ) : (
+              'เลือกจากรายการกลาง ถ้าไม่มีหัวข้อที่ต้องการ แจ้งผู้ดูแลระบบ'
+            )
+          }
+          name="research_interest_ids"
+          noun="หัวข้อ"
+          options={(allInterests.data?.items ?? []).map((i) => ({ id: i.research_interest_id, label: i.name }))}
+          chosen={[...chosenInterests]}
+          action={replaceLecturerResearchInterests.bind(null, id)}
+          editable={editable}
+        />
+      )}
 
-      <Section
-        title="ความเชี่ยวชาญ"
-        description={
-          admin ? (
-            <>
-              เลือกจากรายการกลาง เพิ่มรายการได้ที่{' '}
-              <Link href="/manage/expertise" className={linkClass}>
-                ความเชี่ยวชาญ
-              </Link>
-            </>
-          ) : (
-            'เลือกจากรายการกลาง ถ้าไม่มีที่ต้องการ แจ้งผู้ดูแลระบบ'
-          )
-        }
-      >
-        {expertise.error || allExpertise.error ? (
+      {expertise.error || allExpertise.error ? (
+        <Section title="ความเชี่ยวชาญ">
           <Notice tone="error">{expertise.error ?? allExpertise.error}</Notice>
-        ) : (
-          <TagPicker
-            name="expertise_ids"
-            noun="ความเชี่ยวชาญ"
-            look="lines"
-            options={(allExpertise.data?.items ?? []).map((e) => ({ id: e.expertise_id, label: e.description }))}
-            chosen={[...chosenExpertise]}
-            action={replaceLecturerExpertise.bind(null, id)}
-            editable={editable}
-          />
-        )}
-      </Section>
+        </Section>
+      ) : (
+        <TagPicker
+          title="ความเชี่ยวชาญ"
+          description={
+            admin ? (
+              <>
+                เลือกจากรายการกลาง เพิ่มรายการได้ที่{' '}
+                <Link href="/manage/expertise" className={linkClass}>
+                  ความเชี่ยวชาญ
+                </Link>
+              </>
+            ) : (
+              'เลือกจากรายการกลาง ถ้าไม่มีที่ต้องการ แจ้งผู้ดูแลระบบ'
+            )
+          }
+          name="expertise_ids"
+          noun="ความเชี่ยวชาญ"
+          look="lines"
+          options={(allExpertise.data?.items ?? []).map((e) => ({ id: e.expertise_id, label: e.description }))}
+          chosen={[...chosenExpertise]}
+          action={replaceLecturerExpertise.bind(null, id)}
+          editable={editable}
+        />
+      )}
 
       <Section title="ประวัติการศึกษา">
         {educations.error ? (
@@ -223,7 +221,12 @@ export default async function LecturerAcademicPage({ params }: { params: Promise
                 </div>
                 {editable ? (
                   <FormDialog
-                    triggerLabel="แก้ไข"
+                    triggerLabel={
+                      <>
+                        <PencilLine aria-hidden className="h-4 w-4" strokeWidth={1.5} />
+                        แก้ไข
+                      </>
+                    }
                     triggerAriaLabel={`แก้ไข ${education.degree ?? 'ประวัติการศึกษา'}`}
                     triggerClassName={rowEditClass}
                     title="แก้ไขประวัติการศึกษา"
@@ -289,7 +292,12 @@ export default async function LecturerAcademicPage({ params }: { params: Promise
                 </div>
                 {editable ? (
                   <FormDialog
-                    triggerLabel="แก้ไข"
+                    triggerLabel={
+                      <>
+                        <PencilLine aria-hidden className="h-4 w-4" strokeWidth={1.5} />
+                        แก้ไข
+                      </>
+                    }
                     triggerAriaLabel={`แก้ไข ${profile.provider}`}
                     triggerClassName={rowEditClass}
                     title={`แก้ไข ${profile.provider}`}
