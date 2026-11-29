@@ -7,21 +7,13 @@ import { EmptyNote, Section, Stat, buttonClass } from '@/components/manage/ui';
 import { formatDate, formatDateTime, formatNumber } from '@/lib/backend/labels';
 import type { EvaluationRound, RubricForm } from '@/types/backend';
 
-const STATUS_TEXT: Record<RoundStatus, { label: string; dot: string }> = {
-  open: { label: 'เปิดรับ', dot: 'bg-emerald-600' },
-  overdue: { label: 'เลยกำหนดส่ง', dot: 'bg-amber-500' },
-  closed: { label: 'ปิดแล้ว', dot: 'bg-zinc-400' },
-};
-
-/** A round's state as a dot and a word: here the criteria lead, so the state stays quiet */
-function QuietStatus({ status }: { status: RoundStatus }) {
-  const { label, dot } = STATUS_TEXT[status];
-  return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 text-xs text-ink-muted">
-      <span aria-hidden className={`size-1.5 rounded-full ${dot}`} />
-      {label}
-    </span>
-  );
+/** What a row says about its round, in words only: when sheets are due, or that it has closed */
+function roundNote(round: EvaluationRound, status: RoundStatus): string | null {
+  if (status === 'closed') return 'ปิดรอบแล้ว';
+  if (!round.submit_due_at) return null;
+  return status === 'overdue'
+    ? `หมดเวลาส่ง ${formatDate(round.submit_due_at)}`
+    : `ส่งภายใน ${formatDate(round.submit_due_at)}`;
 }
 
 const criteriaHref = (round: EvaluationRound) => `/manage/rounds/${round.id}/criteria`;
@@ -72,7 +64,6 @@ export function CriteriaIndex({
               {current.submit_due_at ? ` · ส่งภายใน ${formatDateTime(current.submit_due_at)}` : ''}
             </p>
           </div>
-          <QuietStatus status={stateOf(current)} />
         </div>
 
         {form ? (
@@ -126,9 +117,9 @@ export function CriteriaIndex({
                     <span className="block text-xs text-ink-muted">
                       {formatDate(round.period_start)} – {formatDate(round.period_end)}
                       {!sameVersion ? ` · ฉบับ ${versionCode.get(round.rubric_version_id) ?? '–'}` : ''}
+                      {roundNote(round, stateOf(round)) ? ` · ${roundNote(round, stateOf(round))}` : ''}
                     </span>
                   </span>
-                  <QuietStatus status={stateOf(round)} />
                   <ChevronRight
                     aria-hidden
                     size={16}
