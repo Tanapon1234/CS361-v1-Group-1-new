@@ -1,6 +1,8 @@
 """Evaluation rounds, the submissions in a round, and the round report (dashboard)."""
 
-from collections import Counter
+from collections import Counter, defaultdict
+from collections.abc import Callable
+from uuid import UUID
 
 from pydantic import ValidationError
 
@@ -16,6 +18,7 @@ from app.v3.dtos.round_dto import (
     RoundCreateRequest,
     RoundFields,
     RoundListQuery,
+    RoundReportCategoryScore,
     RoundReportQuery,
     RoundReportResponse,
     RoundReportRow,
@@ -27,7 +30,7 @@ from app.v3.dtos.round_dto import (
 from app.v3.dtos.submission_dto import SubmissionResponse
 from app.v3.security import Actor
 from app.v3.services.access import require_department_view
-from app.v3.services.scoring import ZERO, round_score
+from app.v3.services.scoring import ZERO, ScoredEntry, compute_totals, round_score
 
 
 class RoundService:
@@ -111,6 +114,7 @@ class RoundService:
         if version is None:
             raise NotFoundError("Rubric version not found")
 
+        category_scores = self._category_scores(round_id, department_id, version)
         rows = [
             RoundReportRow(
                 submission_id=submission.id,
@@ -124,6 +128,7 @@ class RoundService:
                 meets_min_teaching_credits=submission.teaching_credits
                 >= version.min_teaching_credits,
                 meets_min_required=submission.capped_total >= version.min_required,
+                categories=category_scores(submission.id),
             )
             for submission, lecturer in self.submission_dao.list_with_lecturer(
                 round_id, department_id
@@ -146,6 +151,44 @@ class RoundService:
         )
 
     # --- helpers ------------------------------------------------------------------
+
+    def _category_scores(
+        self, round_id: int, department_id: int | None, version: RubricVersion
+    ) -> Callable[[UUID], list[RoundReportCategoryScore]]:
+        """Per-category scores of every sheet in the round, computed from the lines with the
+        sheet's own scoring (stored category totals exist only for submitted sheets)."""
+        categories = sorted(self.rubric_dao.list_categories(version.id), key=lambda c: c.sort_order)
+        sections = self.rubric_dao.list_sections_of_version(version.id)
+        items = {item.id: item for item in self.rubric_dao.list_items_of_version(version.id)}
+        lines: dict[UUID, list[ScoredEntry]] = defaultdict(list)
+        for submission_id, item_id, score, credits in self.submission_dao.list_entry_scores(
+            round_id, department_id
+        ):
+            if item_id in items:
+                lines[submission_id].append(
+                    ScoredEntry(item=items[item_id], score=score, credits=credits)
+                )
+
+        def scores_of(submission_id: UUID) -> list[RoundReportCategoryScore]:
+            totals = compute_totals(
+                categories=categories,
+                sections=sections,
+                entries=lines.get(submission_id, []),
+                overall_cap=version.overall_cap,
+            )
+            return [
+                RoundReportCategoryScore(
+                    category_id=category.id,
+                    code=category.code,
+                    name_th=category.name_th,
+                    raw_score=round_score(totals.categories.get(category.id, (ZERO, ZERO))[0]),
+                    capped_score=round_score(totals.categories.get(category.id, (ZERO, ZERO))[1]),
+                )
+                for category in categories
+                if category.id is not None
+            ]
+
+        return scores_of
 
     def _require_round(self, round_id: int) -> EvaluationRound:
         evaluation_round = self.round_dao.get_by_id(round_id)

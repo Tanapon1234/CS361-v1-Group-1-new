@@ -46,6 +46,13 @@ class SubmissionDAO(ABC):
         """Every submission of a round (for the report), with its lecturer."""
 
     @abstractmethod
+    def list_entry_scores(
+        self, round_id: int, department_id: int | None
+    ) -> Sequence[tuple[UUID, int, Decimal, Decimal | None]]:
+        """(submission_id, item_id, score, credits) of every line in a round, for the report's
+        per-category scores in one query."""
+
+    @abstractmethod
     def list_department_category_totals(
         self,
         department_id: int,

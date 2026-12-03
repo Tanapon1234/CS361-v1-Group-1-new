@@ -86,6 +86,16 @@ class RoundReportQuery(QueryDTO):
     department_id: int | None = Field(default=None, ge=1, le=32767)
 
 
+class RoundReportCategoryScore(BaseModel):
+    """One category of one sheet, from its lines (draft or submitted), as on the sheet's summary."""
+
+    category_id: int
+    code: str
+    name_th: str
+    raw_score: Number
+    capped_score: Number
+
+
 class RoundReportRow(BaseModel):
     submission_id: UUID
     lecturer_id: UUID
@@ -97,6 +107,8 @@ class RoundReportRow(BaseModel):
     capped_total: Number
     meets_min_teaching_credits: bool
     meets_min_required: bool
+    # V4 #406: where the total comes from, in the rubric's category order
+    categories: list[RoundReportCategoryScore] = Field(default_factory=list)
 
 
 class RoundReportSummary(BaseModel):
