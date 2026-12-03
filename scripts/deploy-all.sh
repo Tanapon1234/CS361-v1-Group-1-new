@@ -1,17 +1,23 @@
 #!/usr/bin/env bash
-# One entrypoint for the whole AWS deployment (V5, #320). It only calls the scripts and
+# One entrypoint for the whole AWS deployment (V5, #320, #416). It only calls the scripts and
 # templates that already exist, in dependency order, and stops at the first failure.
 #
 #   scripts/deploy-all.sh --dry-run             # print the steps and which inputs are missing; no AWS calls
 #   scripts/deploy-all.sh                       # deploy everything (needs AWS credentials)
 #   scripts/deploy-all.sh --skip foundation     # re-deploy only what changed (comma separated)
 #
-# Steps: foundation, migrations, cognito, backend, smoke.
+# Steps: foundation, migrations, cognito, backend, data, smoke, frontend. A preflight check runs
+# first in a real run: AWS identity and region, required tools, and EXPECTED_AWS_ACCOUNT.
 # Inputs (environment variables; none are secrets that belong in git):
-#   FOUNDATION_PARAMS   JSON file of ParameterKey/ParameterValue (copy infra/v2/parameters.dev.example.json)
-#   COGNITO_USERS_CSV   optional CSV of test accounts for deploy-v2-cognito.sh (git-ignored *.local.csv)
-#   AWS_REGION, PROJECT_NAME, ENVIRONMENT, FOUNDATION_STACK   same defaults as the per-step scripts
-# The frontend is deployed by Vercel from git, not by this script (see docs/v5-automation.md).
+#   FOUNDATION_PARAMS     JSON file of ParameterKey/ParameterValue (copy infra/v2/parameters.dev.example.json)
+#   EXPECTED_AWS_ACCOUNT  optional; the run stops if the credentials belong to another account
+#   COGNITO_USERS_CSV     optional CSV of accounts for deploy-v2-cognito.sh (git-ignored *.local.csv)
+#   FRONTEND_ORIGIN       optional, e.g. https://cs361.vercel.app; allowed by the API's CORS
+#   LOAD_DATA             data step: "lecturers" (the 22 V1 lecturers) or "demo" (also the rubric,
+#                         rounds and demo sheets); empty skips it. Needs DEV_AUTH_HEADER_ENABLED=true
+#   VERCEL_TOKEN          frontend step: set the Vercel variables (with VERCEL_ORG_ID, VERCEL_PROJECT_ID);
+#                         without it the step prints them
+#   AWS_REGION, PROJECT_NAME, ENVIRONMENT, FOUNDATION_STACK, API_STACK, COGNITO_STACK   as in the per-step scripts
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -19,9 +25,20 @@ REGION="${AWS_REGION:-ap-southeast-1}"
 PROJECT_NAME="${PROJECT_NAME:-cs361-v2}"
 ENVIRONMENT="${ENVIRONMENT:-dev}"
 FOUNDATION_STACK="${FOUNDATION_STACK:-cs361-v2-aws-foundation-dev}"
+API_STACK="${API_STACK:-cs361-v2-backend-api-dev}"
+COGNITO_STACK="${COGNITO_STACK:-cs361-v2-cognito-dev}"
 FOUNDATION_PARAMS="${FOUNDATION_PARAMS:-}"
 COGNITO_USERS_CSV="${COGNITO_USERS_CSV:-}"
-ALL_STEPS=(foundation migrations cognito backend smoke)
+FRONTEND_ORIGIN="${FRONTEND_ORIGIN:-}"
+LOAD_DATA="${LOAD_DATA:-}"
+VERCEL_TOKEN="${VERCEL_TOKEN:-}"
+export DEV_AUTH_HEADER_ENABLED="${DEV_AUTH_HEADER_ENABLED:-true}"
+export AWS_REGION="${REGION}" FOUNDATION_STACK API_STACK COGNITO_STACK PROJECT_NAME ENVIRONMENT
+if [[ -n "${FRONTEND_ORIGIN}" && -z "${CORS_ALLOW_ORIGINS:-}" ]]; then
+  export CORS_ALLOW_ORIGINS="[\"${FRONTEND_ORIGIN}\",\"http://localhost:3000\"]"
+fi
+ALL_STEPS=(foundation migrations cognito backend data smoke frontend)
+VERCEL_VARIABLES=(BACKEND_API_BASE_URL COGNITO_REGION COGNITO_CLIENT_ID)
 
 DRY_RUN=false
 SKIP=","
@@ -29,7 +46,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run) DRY_RUN=true ;;
     --skip) SKIP=",${2:?--skip needs a comma separated list},"; shift ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -38,6 +55,10 @@ done
 for name in ${SKIP//,/ }; do
   [[ " ${ALL_STEPS[*]} " == *" ${name} "* ]] || { echo "unknown step in --skip: ${name}" >&2; exit 2; }
 done
+case "${LOAD_DATA}" in
+  ""|lecturers|demo) ;;
+  *) echo "LOAD_DATA must be empty, lecturers or demo (got: ${LOAD_DATA})" >&2; exit 2 ;;
+esac
 
 skipped() { [[ "${SKIP}" == *",$1,"* ]]; }
 missing=0
@@ -51,6 +72,7 @@ need() {
     echo "  ok:      $1"
   fi
 }
+has() { command -v "$1" >/dev/null && echo ok || echo no; }
 
 foundation_args() {
   python3 - "${FOUNDATION_PARAMS}" <<'PY'
@@ -60,9 +82,98 @@ for item in json.load(open(sys.argv[1])):
 PY
 }
 
-stack_output() {
-  aws cloudformation describe-stacks --region "${REGION}" --stack-name "${FOUNDATION_STACK}" \
-    --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue | [0]" --output text
+# output <stack> <key>: one CloudFormation output, empty when the stack or key is missing
+output() {
+  local value
+  value="$(aws cloudformation describe-stacks --region "${REGION}" --stack-name "$1" \
+    --query "Stacks[0].Outputs[?OutputKey=='$2'].OutputValue | [0]" --output text 2>/dev/null || true)"
+  [[ "${value}" == "None" ]] && value=""
+  echo "${value}"
+}
+
+api_base_url() { echo "${API_BASE_URL:-$(output "${API_STACK}" BackendApiEndpoint)}"; }
+
+# The AWS-side steps that will run decide whether the preflight needs AWS at all
+needs_aws() {
+  local step
+  for step in foundation migrations cognito backend smoke frontend; do
+    skipped "${step}" || return 0
+  done
+  [[ -z "${API_BASE_URL:-}" ]] && ! skipped data && [[ -n "${LOAD_DATA}" ]]
+}
+
+preflight() {
+  echo "Preflight"
+  local tool
+  for tool in python3 curl; do need "${tool} installed" "$(has "${tool}")"; done
+  if ! skipped migrations || ! skipped backend || { ! skipped data && [[ -n "${LOAD_DATA}" ]]; }; then
+    need "uv installed" "$(has uv)"
+  fi
+  skipped backend || need "zip installed" "$(has zip)"
+  skipped foundation || need "FOUNDATION_PARAMS points to a JSON parameter file" \
+    "$([[ -f "${FOUNDATION_PARAMS}" ]] && echo ok || echo no)"
+  if ! skipped data && [[ -n "${LOAD_DATA}" ]]; then
+    need "DEV_AUTH_HEADER_ENABLED=true while loading data (the loaders act as admin through dev headers)" \
+      "$([[ "${DEV_AUTH_HEADER_ENABLED}" == "true" ]] && echo ok || echo no)"
+  fi
+  if ${DRY_RUN} || ! needs_aws; then
+    return
+  fi
+  need "aws CLI installed" "$(has aws)"
+  (( missing == 0 )) || return
+  local account
+  account="$(aws sts get-caller-identity --query Account --output text)" || {
+    echo "  MISSING: AWS credentials (aws sts get-caller-identity failed)"
+    missing=$((missing + 1))
+    return
+  }
+  echo "  ok:      AWS account ${account}, region ${REGION}"
+  if [[ -n "${EXPECTED_AWS_ACCOUNT:-}" && "${account}" != "${EXPECTED_AWS_ACCOUNT}" ]]; then
+    echo "  MISSING: credentials are for ${account}, EXPECTED_AWS_ACCOUNT is ${EXPECTED_AWS_ACCOUNT}"
+    missing=$((missing + 1))
+  fi
+}
+
+load_data() {
+  local url
+  url="$(api_base_url)"
+  [[ -n "${url}" ]] || { echo "No API endpoint: deploy the backend first or set API_BASE_URL" >&2; return 1; }
+  (cd "${ROOT_DIR}/backend" && uv run python -m scripts.import_v1_lecturers --base-url "${url}")
+  if [[ "${LOAD_DATA}" == "demo" ]]; then
+    (cd "${ROOT_DIR}/backend" && uv run python -m scripts.seed_workload_demo --base-url "${url}")
+  fi
+}
+
+vercel_value() {
+  case "$1" in
+    BACKEND_API_BASE_URL) api_base_url ;;
+    COGNITO_REGION) echo "${REGION}" ;;
+    COGNITO_CLIENT_ID) output "${COGNITO_STACK}" WebClientId ;;
+  esac
+}
+
+frontend() {
+  local name value
+  for name in "${VERCEL_VARIABLES[@]}"; do
+    value="$(vercel_value "${name}")"
+    if [[ -z "${value}" ]]; then
+      echo "  ${name}: no value yet (its stack is not deployed), left unchanged"
+    elif [[ -n "${VERCEL_TOKEN}" ]]; then
+      # Replace, not add: `vercel env add` refuses a name that already exists
+      (cd "${ROOT_DIR}/frontend" \
+        && { npx --yes vercel env rm "${name}" production --yes --token "${VERCEL_TOKEN}" >/dev/null 2>&1 || true; } \
+        && printf '%s' "${value}" | npx --yes vercel env add "${name}" production --token "${VERCEL_TOKEN}" >/dev/null)
+      echo "  ${name} set on Vercel (production)"
+    else
+      echo "  ${name}=${value}"
+    fi
+  done
+  if [[ -z "${VERCEL_TOKEN}" ]]; then
+    echo "  Set these in Vercel (Project Settings -> Environment Variables), or rerun with VERCEL_TOKEN"
+  else
+    echo "  Redeploy the frontend on Vercel so the new values are used"
+  fi
+  [[ -n "${FRONTEND_ORIGIN}" ]] || echo "  Set FRONTEND_ORIGIN (and WebAllowedOrigins in FOUNDATION_PARAMS) to the Vercel URL so the API and uploads accept it"
 }
 
 run_step() {
@@ -74,15 +185,24 @@ run_step() {
         --capabilities CAPABILITY_NAMED_IAM --parameter-overrides "${params[@]}"
       ;;
     migrations)
-      (cd "${ROOT_DIR}/backend" && uv run python -m scripts.apply_migrations \
-        --cluster-arn "$(stack_output DBClusterArn)" --secret-arn "$(stack_output DBSecretArn)" \
-        --database "$(stack_output DBName)")
+      (cd "${ROOT_DIR}/backend" && uv run python -m scripts.apply_migrations --seeds \
+        --cluster-arn "$(output "${FOUNDATION_STACK}" DBClusterArn)" \
+        --secret-arn "$(output "${FOUNDATION_STACK}" DBSecretArn)" \
+        --database "$(output "${FOUNDATION_STACK}" DBName)" --region "${REGION}")
       ;;
     cognito)
       "${ROOT_DIR}/scripts/deploy-v2-cognito.sh" ${COGNITO_USERS_CSV:+"${COGNITO_USERS_CSV}"}
       ;;
     backend) "${ROOT_DIR}/scripts/deploy-v2-backend-api.sh" ;;
+    data)
+      if [[ -z "${LOAD_DATA}" ]]; then
+        echo "  LOAD_DATA not set: no data loaded"
+      else
+        load_data
+      fi
+      ;;
     smoke) "${ROOT_DIR}/scripts/smoke-v2-backend-api.sh" ;;
+    frontend) frontend ;;
   esac
 }
 
@@ -90,29 +210,38 @@ describe_step() {
   case "$1" in
     foundation)
       echo "aws cloudformation deploy ${FOUNDATION_STACK}  <- infra/v2/aws-foundation.yaml (Aurora, S3, IAM)"
-      need "FOUNDATION_PARAMS points to a JSON parameter file" "$([[ -f "${FOUNDATION_PARAMS}" ]] && echo ok || echo no)"
       ;;
     migrations)
-      echo "python -m scripts.apply_migrations via RDS Data API  <- database/migrations/*.sql (only unapplied files run)"
-      need "uv installed" "$(command -v uv >/dev/null && echo ok || echo no)"
+      echo "python -m scripts.apply_migrations --seeds via RDS Data API  <- database/migrations/*.sql, then database/seeds/*.sql (only unapplied files run)"
       ;;
     cognito)
       echo "scripts/deploy-v2-cognito.sh ${COGNITO_USERS_CSV}  <- infra/v2/cognito.yaml"
       ;;
     backend)
-      echo "scripts/deploy-v2-backend-api.sh  <- builds the Lambda zip, deploys infra/v2/backend-api.yaml"
+      echo "scripts/deploy-v2-backend-api.sh  <- builds the Lambda zip, deploys infra/v2/backend-api.yaml (DevAuthHeaderEnabled=${DEV_AUTH_HEADER_ENABLED}${CORS_ALLOW_ORIGINS:+, CORS ${CORS_ALLOW_ORIGINS}})"
+      ;;
+    data)
+      case "${LOAD_DATA}" in
+        "") echo "no data loaded (set LOAD_DATA=lecturers or demo)" ;;
+        lecturers) echo "scripts.import_v1_lecturers --base-url <API>  <- build/v1/serving/faculties (22 lecturers)" ;;
+        demo) echo "scripts.import_v1_lecturers, then scripts.seed_workload_demo --base-url <API>  <- lecturers, rubric 2567-r1, rounds, demo sheets" ;;
+      esac
       ;;
     smoke)
       echo "scripts/smoke-v2-backend-api.sh  <- read-only GET checks against the deployed API"
+      ;;
+    frontend)
+      echo "Vercel variables ${VERCEL_VARIABLES[*]} from the stack outputs ($([[ -n "${VERCEL_TOKEN}" ]] && echo "set with VERCEL_TOKEN" || echo "printed; set VERCEL_TOKEN to set them"))"
       ;;
   esac
 }
 
 echo "Region ${REGION}, project ${PROJECT_NAME}, environment ${ENVIRONMENT}"
-if ${DRY_RUN}; then
-  echo "DRY RUN: no AWS calls"
-else
-  command -v aws >/dev/null || { echo "aws CLI not found" >&2; exit 1; }
+${DRY_RUN} && echo "DRY RUN: no AWS calls"
+preflight
+if (( missing > 0 )); then
+  echo "${missing} input(s) missing; $(${DRY_RUN} && echo "a real run would fail" || echo "nothing was deployed")"
+  exit 1
 fi
 
 index=0
@@ -124,18 +253,15 @@ for step in "${ALL_STEPS[@]}"; do
   fi
   echo "[${index}/${#ALL_STEPS[@]}] ${step}"
   if ${DRY_RUN}; then
-    describe_step "${step}"
+    echo "  $(describe_step "${step}")"
   else
     run_step "${step}"
   fi
 done
 
-if ${DRY_RUN}; then
-  echo "Frontend: not deployed here; Vercel builds it from git (docs/v5-automation.md)"
-  if (( missing > 0 )); then
-    echo "${missing} input(s) missing; a real run would fail"
-    exit 1
-  fi
-else
-  echo "Deployed. Frontend: set the Vercel variables listed in frontend/README.md."
+if ! ${DRY_RUN} && ! skipped backend && [[ "${DEV_AUTH_HEADER_ENABLED}" == "true" ]]; then
+  echo "WARNING: the API accepts dev headers (DEV_AUTH_HEADER_ENABLED=true). Once the data is loaded and"
+  echo "         Cognito users exist, redeploy it off:"
+  echo "         DEV_AUTH_HEADER_ENABLED=false scripts/deploy-all.sh --skip foundation,migrations,cognito,data"
 fi
+echo "Done."
