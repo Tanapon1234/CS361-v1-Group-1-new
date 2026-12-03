@@ -267,6 +267,16 @@ export interface RoundReportRow {
   capped_total: number;
   meets_min_teaching_credits: boolean;
   meets_min_required: boolean;
+  /** Per category, from the sheet's lines (draft or submitted), in the rubric's order (V4 #406) */
+  categories?: RoundReportCategoryScore[];
+}
+
+export interface RoundReportCategoryScore {
+  category_id: number;
+  code: string;
+  name_th: string;
+  raw_score: number;
+  capped_score: number;
 }
 
 export interface RoundReport {
