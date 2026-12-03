@@ -5,10 +5,12 @@ import {
   Download,
   FileText,
   Hourglass,
+  FileSpreadsheet,
   Paperclip,
   Pencil,
   PencilLine,
   Plus,
+  Printer,
   Send,
   Trash2,
   Undo2,
@@ -244,6 +246,18 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
               <a href={`/manage/submissions/${id}/export`} download className={secondaryButtonClass}>
                 <Download aria-hidden size={15} strokeWidth={1.75} />
                 Export
+              </a>
+            )}
+            {checking ? null : (
+              <Link href={`/manage/submissions/${id}/print`} className={secondaryButtonClass}>
+                <Printer aria-hidden size={15} strokeWidth={1.75} />
+                Export PDF
+              </Link>
+            )}
+            {checking ? null : (
+              <a href={`/manage/submissions/${id}/export?format=xlsx`} download className={secondaryButtonClass}>
+                <FileSpreadsheet aria-hidden size={15} strokeWidth={1.75} />
+                Export Excel
               </a>
             )}
             {editable && form ? (

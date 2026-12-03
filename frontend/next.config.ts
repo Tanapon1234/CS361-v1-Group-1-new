@@ -7,6 +7,10 @@ const nextConfig: NextConfig = {
   turbopack: {
     root: path.resolve(import.meta.dirname),
   },
+  // The sheet export reads the faculty's workload workbook from disk (#404)
+  outputFileTracingIncludes: {
+    '/manage/submissions/*/export': ['./lib/templates/**/*'],
+  },
   images: {
     // Kept for any page that uses next/image — faculty cards use <img> directly
     // instead, since cs.sci.tu.ac.th blocks hotlinking through the image optimizer
