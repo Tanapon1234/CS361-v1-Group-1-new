@@ -14,8 +14,8 @@ export const isAdmin = (me: Me | null) => hasRole(me, 'admin');
 export const isExecutive = (me: Me | null) => hasRole(me, 'executive');
 /** Master data, lecturers, rubrics, rounds — admin only (V4 #291: staff lost this) */
 export const canManage = (me: Me | null) => isAdmin(me);
-/** Any publication, not just their own — backend kept this for staff (PublicationService) */
-export const canManageAnyPublication = (me: Me | null) => hasRole(me, 'staff');
+/** Any publication, not just their own: admin only (#399: staff no longer edit publications) */
+export const canManageAnyPublication = (me: Me | null) => isAdmin(me);
 /** Really a reviewer (an active assignment); admin does not count, only the assigned reviewer verifies */
 export const canReview = (me: Me | null) => !!me && me.roles.includes('reviewer');
 /** Holds the department chair position (the second approval step) */
@@ -68,7 +68,8 @@ export function canSign(me: Me | null, role: SignerRole, submission: Submission)
     case 'performer':
       return isSelf(me, submission.lecturer_id);
     case 'receiver':
-      return hasRole(me, 'staff'); // the old first step, kept for history rows
+      // the old first step, kept for history rows: staff of the sheet's department
+      return isAdmin(me) || (me.roles.includes('staff') && me.lecturer.department_id === submission.department_snapshot);
     case 'reviewer':
       return false; // needs the assignment: decided on the sheet page
     case 'dept_chair':

@@ -5,6 +5,7 @@ from uuid import UUID
 from sqlalchemy import func, or_
 from sqlmodel import select
 
+from app.v2.models.enums import AccountKind
 from app.v2.models.lecturer import Lecturer
 from app.v3.daos.lecturer_dao import LecturerDAO
 from app.v3.daos.sql.base import SqlDAO
@@ -31,9 +32,10 @@ class SqlLecturerDAO(SqlDAO, LecturerDAO):
         limit: int,
         offset: int,
         department_id: int | None = None,
+        kind: AccountKind = AccountKind.LECTURER,
     ) -> tuple[Sequence[Lecturer], int]:
-        statement = select(Lecturer)
-        count_statement = select(func.count()).select_from(Lecturer)
+        statement = select(Lecturer).where(Lecturer.kind == kind)
+        count_statement = select(func.count()).select_from(Lecturer).where(Lecturer.kind == kind)
 
         if q:
             pattern = f"%{q}%"

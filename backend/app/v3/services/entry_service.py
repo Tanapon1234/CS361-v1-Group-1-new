@@ -32,7 +32,7 @@ from app.v3.dtos.submission_dto import (
     EntryUpdateRequest,
     entry_etag,
 )
-from app.v3.security import Actor, Role
+from app.v3.security import Actor
 from app.v3.services.access import require_owner, require_view_submission
 from app.v3.services.db_errors import is_unique_violation
 from app.v3.services.score_keeper import Rubric, ScoreKeeper
@@ -127,8 +127,7 @@ class EntryService:
 
         result = self.score_keeper.score(SubmissionEntry.model_validate(merged), item, rubric)
         values |= {"weight_applied": result.weight_applied, "score": result.score}
-        # A change by anyone but the owner (staff drafting on their behalf) needs the
-        # owner's confirmation again, even if it was confirmed before
+        # The owner's change confirms the line (one staff drafted before #399 included)
         values["confirmed_by_owner"] = actor.is_lecturer(submission.lecturer_id)
         entry = self._save(lambda: self.submission_dao.update(entry, values))
         self.score_keeper.refresh(submission, rubric, freeze=False)
@@ -265,13 +264,10 @@ class EntryService:
         caller = self.lecturer_dao.get_by_id(actor.lecturer_id)
         if caller is None or not caller.is_active:
             raise UnauthorizedError("Unknown or inactive lecturer")
-        # V4 #292: staff may draft entries for a lecturer in their own department, pending
-        # that lecturer's confirmation
-        is_staff_in_department = (
-            actor.has_any(Role.STAFF) and caller.department_id == submission.department_snapshot
-        )
-        if not actor.is_lecturer(submission.lecturer_id) and not is_staff_in_department:
-            require_owner(actor.lecturer_id, submission)
+        # Only the owner changes their lines. Staff drafted them for the owner once (V4 #292);
+        # since #399 staff only read sheets, so a line still pending from then waits for the
+        # owner's confirmation and nobody else adds more.
+        require_owner(actor.lecturer_id, submission)
         if submission.status not in EDITABLE_STATUSES:
             raise ConflictError(f"The submission is {submission.status} and can no longer change")
         self._require_round_takes_work(submission)

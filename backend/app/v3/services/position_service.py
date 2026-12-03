@@ -15,6 +15,7 @@ from app.v3.dtos.position_dto import (
     PositionResponse,
     PositionUpdateRequest,
 )
+from app.v3.services.access import is_lecturer_account
 
 # Held inside one department; the others are faculty-level (department_id is NULL).
 DEPARTMENT_POSITIONS = frozenset(
@@ -85,7 +86,7 @@ class PositionService:
     # --- helpers ---
 
     def _require_lecturer(self, lecturer_id: UUID) -> None:
-        if self.lecturer_dao.get_by_id(lecturer_id) is None:
+        if not is_lecturer_account(self.lecturer_dao.get_by_id(lecturer_id)):
             raise NotFoundError("Lecturer not found")
 
     def _require_position(self, lecturer_id: UUID, position_id: UUID) -> MemberPosition:

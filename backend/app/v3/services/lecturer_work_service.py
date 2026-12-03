@@ -59,7 +59,7 @@ class LecturerWorkService:
         # The route lets in self, viewers and department signers; signers only for their own
         if not (
             actor.is_lecturer(lecturer_id)
-            or actor.views_all
+            or actor.sees_department(lecturer.department_id)
             or lecturer.department_id in signer_departments(actor)
         ):
             raise ForbiddenError("You may only see the work of lecturers in your department")

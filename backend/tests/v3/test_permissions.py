@@ -15,10 +15,14 @@ from sqlmodel import Session
 
 from app.core.database import get_session
 from app.main import create_app
+from app.v2.models.enums import AccountKind
+from app.v2.models.lecturer import Lecturer
+from app.v3.daos.lecturer_dao import LecturerDAO
 from app.v3.daos.member_position_dao import MemberPositionDAO
 from app.v3.daos.reviewer_assignment_dao import ReviewerAssignmentDAO
 from app.v3.daos.user_role_dao import UserRoleDAO
 from app.v3.dependencies import (
+    get_lecturer_dao,
     get_member_position_dao,
     get_reviewer_assignment_dao,
     get_user_role_dao,
@@ -144,7 +148,25 @@ def test_any_signed_in_lecturer_is_let_in(client: TestClient, method: str, path:
 def test_roles_named_in_the_rule_pass_the_route_check(
     client: TestClient, method: str, path: str, role: Role
 ) -> None:
-    status = call(client, method, path, headers=LECTURER_ONLY | {"X-Dev-Roles": role.value})
+    if role is Role.STAFF:
+        # Staff is a kind of account (018, #399), not a role a lecturer can carry: sign in as a
+        # staff account of department 1 (the department the paths ask for)
+        staff = Lecturer(
+            lecturer_id=CALLER,
+            name_th="เจ้าหน้าที่",
+            email="staff@x.th",
+            department_id=1,
+            kind=AccountKind.STAFF,
+        )
+        lecturers = create_autospec(LecturerDAO, instance=True)
+        lecturers.get_by_id.return_value = staff
+        APP.dependency_overrides[get_lecturer_dao] = lambda: lecturers
+        try:
+            status = call(client, method, path, headers=LECTURER_ONLY)
+        finally:
+            APP.dependency_overrides.pop(get_lecturer_dao)
+    else:
+        status = call(client, method, path, headers=LECTURER_ONLY | {"X-Dev-Roles": role.value})
     assert status not in {401, 403}
 
 

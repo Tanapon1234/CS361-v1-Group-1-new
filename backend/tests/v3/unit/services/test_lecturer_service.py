@@ -11,6 +11,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError
 
 from app.core.exceptions import ConflictError, NotFoundError
+from app.v2.models.enums import AccountKind
 from app.v2.models.lecturer import Lecturer
 from app.v3.daos.department_dao import DepartmentDAO
 from app.v3.daos.lecturer_dao import LecturerDAO
@@ -110,7 +111,7 @@ def test_list_lecturers_success(service: LecturerService, lecturer_dao: MagicMoc
     assert [item.name_th for item in result.items] == ["Alpha", "Beta"]
     assert result.meta.model_dump() == {"total": 5, "limit": 2, "offset": 1}
     lecturer_dao.find_page.assert_called_once_with(
-        q="a", is_active=True, limit=2, offset=1, department_id=None
+        q="a", is_active=True, limit=2, offset=1, department_id=None, kind=AccountKind.LECTURER
     )
 
 

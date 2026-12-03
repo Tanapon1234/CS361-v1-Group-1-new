@@ -10,9 +10,10 @@ import { formatDateTime, ROLE_LABEL } from '@/lib/backend/labels';
 
 export const metadata: Metadata = { title: 'กำหนดบทบาทผู้ใช้' };
 
-/** Roles an admin can grant. The department head comes from the head position and the
- * reviewer from a reviewer assignment; lecturer is implicit. */
-const GRANTABLE = (['staff', 'admin'] as const).map((value) => ({ value, label: ROLE_LABEL[value] }));
+/** Roles an admin can grant. The department head comes from the head position, the
+ * reviewer from a reviewer assignment and staff is an account of its own (#399, the staff
+ * page); lecturer is implicit. */
+const GRANTABLE = (['admin'] as const).map((value) => ({ value, label: ROLE_LABEL[value] }));
 
 export default async function UserRolesPage() {
   const me = await getCurrentUser();
@@ -34,7 +35,7 @@ export default async function UserRolesPage() {
     <div className="space-y-6">
       <PageHeader
         title="กำหนดบทบาทผู้ใช้"
-        description="ให้หรือถอนบทบาทเจ้าหน้าที่สาขาและผู้ดูแลระบบ มีผลทันทีโดยไม่ต้องเข้าสู่ระบบใหม่ หัวหน้าสาขาได้จากตำแหน่งหัวหน้าสาขาที่เมนู อาจารย์ → ตำแหน่งบริหาร ส่วนอาจารย์ผู้ตรวจได้จากการมอบหมายผู้ตรวจในแต่ละรอบ"
+        description="ให้หรือถอนบทบาทผู้ดูแลระบบ มีผลทันทีโดยไม่ต้องเข้าสู่ระบบใหม่ หัวหน้าสาขาได้จากตำแหน่งหัวหน้าสาขาที่เมนู อาจารย์ → ตำแหน่งบริหาร อาจารย์ผู้ตรวจได้จากการมอบหมายผู้ตรวจในแต่ละรอบ ส่วนเจ้าหน้าที่สาขาเป็นบัญชีแยก สร้างที่เมนู เจ้าหน้าที่"
       />
 
       <Section title="กำหนดบทบาทใหม่">

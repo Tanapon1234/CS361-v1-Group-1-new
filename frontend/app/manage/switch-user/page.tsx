@@ -9,9 +9,8 @@ import { ROLE_LABEL } from '@/lib/backend/labels';
 import { backend, currentLecturerId } from '@/lib/backend/client';
 import type { Department, Lecturer, PageResponse } from '@/types/backend';
 
-const ROLE_CHOICES = (['staff', 'reviewer', 'executive', 'admin'] as const).map(
-  (role) => [role, ROLE_LABEL[role]] as const
-);
+// Staff is not a role a lecturer can take: pick a staff account instead (#399)
+const ROLE_CHOICES = (['reviewer', 'executive', 'admin'] as const).map((role) => [role, ROLE_LABEL[role]] as const);
 
 export const metadata: Metadata = { title: 'เลือกผู้ใช้งาน' };
 
@@ -32,9 +31,13 @@ export default async function SwitchUserPage({
   const params = await searchParams;
   const q = param(params.q);
   const offset = intParam(params.offset) ?? 0;
-  const [lecturers, departments, current] = await Promise.all([
+  const [lecturers, staff, departments, current] = await Promise.all([
     backend<PageResponse<Lecturer>>('GET', '/lecturers', {
       query: { q, is_active: true, limit: PAGE_SIZE, offset },
+      headers: PICKER_HEADERS,
+    }),
+    backend<PageResponse<Lecturer>>('GET', '/lecturers', {
+      query: { q, is_active: true, kind: 'staff', limit: MAX_PAGE },
       headers: PICKER_HEADERS,
     }),
     backend<PageResponse<Department>>('GET', '/departments', {
@@ -63,42 +66,18 @@ export default async function SwitchUserPage({
         </button>
       </form>
 
+      {staff.items.length > 0 ? (
+        <section className="space-y-3">
+          <h2 className="text-base font-semibold text-ink">บัญชีเจ้าหน้าที่</h2>
+          <AccountCards accounts={staff.items} current={current} departmentName={departmentName} />
+        </section>
+      ) : null}
+
+      <h2 className="text-base font-semibold text-ink">อาจารย์</h2>
       {lecturers.items.length === 0 ? (
         <EmptyNote>ไม่พบอาจารย์ที่เปิดใช้งาน เพิ่มได้ที่เมนู &quot;อาจารย์&quot;</EmptyNote>
       ) : (
-        <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {lecturers.items.map((lecturer) => (
-            <li key={lecturer.lecturer_id} className="min-w-0">
-              <form
-                action={switchUser}
-                className={`flex items-center justify-between gap-3 rounded-xl border p-4 ${
-                  lecturer.lecturer_id === current ? 'border-brand bg-brand-soft' : 'border-line'
-                }`}
-              >
-                <input type="hidden" name="lecturer_id" value={lecturer.lecturer_id} />
-                <div className="min-w-0">
-                  <p className="truncate font-semibold text-ink">{lecturer.name_th}</p>
-                  <p className="truncate text-xs text-ink-muted">
-                    {[lecturer.rank, departmentName.get(lecturer.department_id ?? -1), lecturer.email]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </p>
-                  <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
-                    {ROLE_CHOICES.map(([value, label]) => (
-                      <label key={value} className="flex items-center gap-1 text-xs text-ink-muted">
-                        <input type="checkbox" name="roles" value={value} className="h-3.5 w-3.5 accent-brand" />
-                        {label}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-                <button type="submit" className={secondaryButtonClass}>
-                  {lecturer.lecturer_id === current ? 'กำลังใช้งาน' : 'ใช้ชื่อนี้'}
-                </button>
-              </form>
-            </li>
-          ))}
-        </ul>
+        <AccountCards accounts={lecturers.items} current={current} departmentName={departmentName} />
       )}
       <Pager
         total={lecturers.meta.total}
@@ -107,5 +86,53 @@ export default async function SwitchUserPage({
         hrefFor={(next) => withQuery('/manage/switch-user', { q, offset: next })}
       />
     </div>
+  );
+}
+
+function AccountCards({
+  accounts,
+  current,
+  departmentName,
+}: {
+  accounts: Lecturer[];
+  current: string | null | undefined;
+  departmentName: Map<number, string>;
+}) {
+  return (
+    <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      {accounts.map((lecturer) => (
+        <li key={lecturer.lecturer_id} className="min-w-0">
+          <form
+            action={switchUser}
+            className={`flex items-center justify-between gap-3 rounded-xl border p-4 ${
+              lecturer.lecturer_id === current ? 'border-brand bg-brand-soft' : 'border-line'
+            }`}
+          >
+            <input type="hidden" name="lecturer_id" value={lecturer.lecturer_id} />
+            <div className="min-w-0">
+              <p className="truncate font-semibold text-ink">{lecturer.name_th}</p>
+              <p className="truncate text-xs text-ink-muted">
+                {[lecturer.rank, departmentName.get(lecturer.department_id ?? -1), lecturer.email]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+              {lecturer.kind === 'staff' ? null : (
+                <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
+                  {ROLE_CHOICES.map(([value, label]) => (
+                    <label key={value} className="flex items-center gap-1 text-xs text-ink-muted">
+                      <input type="checkbox" name="roles" value={value} className="h-3.5 w-3.5 accent-brand" />
+                      {label}
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+            <button type="submit" className={secondaryButtonClass}>
+              {lecturer.lecturer_id === current ? 'กำลังใช้งาน' : 'ใช้ชื่อนี้'}
+            </button>
+          </form>
+        </li>
+      ))}
+    </ul>
   );
 }

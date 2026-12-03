@@ -35,7 +35,9 @@ AUTHOR = uuid4()
 OTHER_LECTURER = uuid4()
 AUTHOR_ACTOR = Actor(AUTHOR, frozenset({Role.LECTURER}))
 OTHER_ACTOR = Actor(OTHER_LECTURER, frozenset({Role.LECTURER}))
-STAFF_ACTOR = Actor(uuid4(), frozenset({Role.LECTURER, Role.STAFF}))
+ADMIN_ACTOR = Actor(uuid4(), frozenset({Role.LECTURER, Role.ADMIN}))
+# #399: a staff account attaches nothing
+STAFF_ACTOR = Actor(uuid4(), frozenset({Role.STAFF}), department_id=1)
 ROLE_ONLY_ACTOR = Actor(None, frozenset({Role.ADMIN}))
 
 
@@ -115,7 +117,7 @@ class TestCreateEvidence:
         with pytest.raises(ForbiddenError):
             service.create_evidence(1, OTHER_ACTOR, create_request())
 
-    def test_staff_can_attach_without_being_an_author(
+    def test_admin_can_attach_without_being_an_author(
         self, service: PublicationEvidenceService, daos: dict[str, MagicMock]
     ) -> None:
         daos["publication"].get_by_id.return_value = publication()
@@ -123,7 +125,7 @@ class TestCreateEvidence:
         daos["storage"].create_presigned_upload.return_value = PresignedUpload(
             url="https://s3", fields={}, expires_at=datetime(2026, 1, 1, tzinfo=UTC)
         )
-        service.create_evidence(1, STAFF_ACTOR, create_request())  # does not raise
+        service.create_evidence(1, ADMIN_ACTOR, create_request())  # does not raise
 
     def test_author_cannot_attach_once_verified(
         self, service: PublicationEvidenceService, daos: dict[str, MagicMock]
@@ -135,7 +137,7 @@ class TestCreateEvidence:
         with pytest.raises(ForbiddenError):
             service.create_evidence(1, AUTHOR_ACTOR, create_request())
 
-    def test_staff_can_attach_even_when_verified(
+    def test_admin_can_attach_even_when_verified(
         self, service: PublicationEvidenceService, daos: dict[str, MagicMock]
     ) -> None:
         daos["publication"].get_by_id.return_value = publication(
@@ -144,7 +146,15 @@ class TestCreateEvidence:
         daos["storage"].create_presigned_upload.return_value = PresignedUpload(
             url="https://s3", fields={}, expires_at=datetime(2026, 1, 1, tzinfo=UTC)
         )
-        service.create_evidence(1, STAFF_ACTOR, create_request())  # does not raise
+        service.create_evidence(1, ADMIN_ACTOR, create_request())  # does not raise
+
+    def test_staff_cannot_attach(
+        self, service: PublicationEvidenceService, daos: dict[str, MagicMock]
+    ) -> None:
+        daos["publication"].get_by_id.return_value = publication()
+        daos["publication"].get_author_ids.return_value = [AUTHOR]
+        with pytest.raises(ForbiddenError):
+            service.create_evidence(1, STAFF_ACTOR, create_request())
 
     def test_role_only_caller_with_no_lecturer_id_is_unauthorized(
         self, service: PublicationEvidenceService, daos: dict[str, MagicMock]

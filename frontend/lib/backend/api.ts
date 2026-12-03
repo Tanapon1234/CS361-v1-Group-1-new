@@ -2,6 +2,7 @@ import 'server-only';
 
 import { backend, backendOrNull } from '@/lib/backend/client';
 import type {
+  AccountKind,
   Approval,
   Assessment,
   AssessmentQueueItem,
@@ -53,6 +54,8 @@ export const listLecturers = (query: {
   q?: string;
   department_id?: number;
   is_active?: boolean;
+  /** Lecturers unless asked: staff accounts (#399) are listed only with 'staff' */
+  kind?: AccountKind;
   limit?: number;
   offset?: number;
 }) => backend<PageResponse<Lecturer>>('GET', '/lecturers', { query });

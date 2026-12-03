@@ -20,6 +20,7 @@ from app.v3.dtos.reviewer_assignment_dto import (
     ReviewerAssignmentResponse,
 )
 from app.v3.security import Actor, Role
+from app.v3.services.access import is_lecturer_account
 from app.v3.services.db_errors import is_unique_violation
 
 
@@ -95,7 +96,7 @@ class ReviewerAssignmentService:
     # --- helpers ------------------------------------------------------------------
 
     def _require_lecturer(self, lecturer_id: UUID) -> None:
-        if self.lecturer_dao.get_by_id(lecturer_id) is None:
+        if not is_lecturer_account(self.lecturer_dao.get_by_id(lecturer_id)):
             raise NotFoundError(f"Lecturer {lecturer_id} not found")
 
     def _to_response(self, assignment: ReviewerAssignment) -> ReviewerAssignmentResponse:

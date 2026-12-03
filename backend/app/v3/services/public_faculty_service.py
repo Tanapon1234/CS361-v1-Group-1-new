@@ -25,6 +25,7 @@ from app.v3.dtos.public_faculty_dto import (
     PublicProfileLink,
     PublicPublication,
 )
+from app.v3.services.access import is_lecturer_account
 from app.v3.services.lecturer_file_service import LecturerFileService
 
 LIST_LIMIT = 500
@@ -58,7 +59,8 @@ class PublicFacultyService:
 
     def get_faculty(self, lecturer_id: UUID) -> PublicFacultyDetail:
         lecturer = self.lecturer_dao.get_by_id(lecturer_id)
-        if lecturer is None or not lecturer.is_active:
+        # a staff account (018) is not faculty
+        if not is_lecturer_account(lecturer) or not lecturer.is_active:
             raise NotFoundError("Faculty not found")
 
         publications, _ = self.publication_dao.find_lecturer_page(

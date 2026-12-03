@@ -59,6 +59,7 @@ class LecturerService:
             limit=query.limit,
             offset=query.offset,
             department_id=query.department_id,
+            kind=query.kind,
         )
         return PageResponse(
             items=[LecturerResponse.model_validate(item) for item in items],

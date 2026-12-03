@@ -100,7 +100,7 @@ ROUTE_RULES: dict[tuple[str, str], Rule] = {
         "DELETE",
         "/lecturers/{lecturer_id}/publication-profiles/{publication_profile_id}",
     ): SELF_OR_ADMIN,
-    # publications: authors or staff edit (PublicationService)
+    # publications: authors or an admin edit (PublicationService); staff never (#399)
     ("GET", "/publications"): SIGNED_IN,
     ("POST", "/publications"): SIGNED_IN,
     ("GET", "/publications/{publication_id}"): SIGNED_IN,
@@ -108,14 +108,14 @@ ROUTE_RULES: dict[tuple[str, str], Rule] = {
     ("DELETE", "/publications/{publication_id}"): SIGNED_IN,
     # teaching offerings (V4 #354): TeachingOfferingService decides who reads whose (owner,
     # executive, admin, department signers and staff of the department, an assigned reviewer)
-    # and that staff act only for their own department (pending the owner's confirmation)
+    # and that staff add them only for lecturers of their own department
     ("GET", "/lecturers/{lecturer_id}/teaching-offerings"): SIGNED_IN,
     ("POST", "/lecturers/{lecturer_id}/teaching-offerings"): SELF_OR_STAFF,
     ("GET", "/teaching-offerings/{offering_id}"): SIGNED_IN,
     ("PATCH", "/teaching-offerings/{offering_id}"): SIGNED_IN,
     ("DELETE", "/teaching-offerings/{offering_id}"): SIGNED_IN,
     ("POST", "/teaching-offerings/{offering_id}/confirm"): SIGNED_IN,
-    # publication evidence (V4 FR4): author or staff edit (PublicationEvidenceService),
+    # publication evidence (V4 FR4): author or admin edit (PublicationEvidenceService),
     # same visibility as the publication itself
     ("GET", "/publications/{publication_id}/evidence"): SIGNED_IN,
     ("POST", "/publications/{publication_id}/evidence"): SIGNED_IN,
@@ -183,7 +183,7 @@ ROUTE_RULES: dict[tuple[str, str], Rule] = {
     ("POST", "/submissions/{submission_id}/entries"): SIGNED_IN,
     ("GET", "/entries/{entry_id}"): SIGNED_IN,
     ("PATCH", "/entries/{entry_id}"): SIGNED_IN,
-    # V4 #292: only the owner confirms a staff-drafted entry (EntryService.confirm_entry)
+    # only the owner confirms an entry drafted by someone else (EntryService.confirm_entry)
     ("POST", "/entries/{entry_id}/confirm"): SIGNED_IN,
     ("DELETE", "/entries/{entry_id}"): SIGNED_IN,
     ("GET", "/entries/{entry_id}/evidence"): SIGNED_IN,

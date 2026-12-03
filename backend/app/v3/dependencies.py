@@ -17,6 +17,7 @@ from app.core.config import SettingsDep, get_settings
 from app.core.database import SessionDep
 from app.core.exceptions import ForbiddenError, UnauthorizedError
 from app.v2 import audit
+from app.v2.models.enums import AccountKind
 from app.v2.models.lecturer import Lecturer
 from app.v3.daos.assessment_dao import AssessmentDAO
 from app.v3.daos.department_dao import DepartmentDAO
@@ -244,6 +245,8 @@ def get_actor(
         )
         if not lecturer.is_active:
             raise ForbiddenError("This lecturer account is deactivated")
+        if lecturer.kind == AccountKind.STAFF:
+            return _staff_actor(lecturer.lecturer_id, lecturer.department_id)
         groups = claims.get("cognito:groups") or []
         # reviewer is derived from an active assignment, so the Cognito group is not honored
         token_roles = roles_from_names(groups) - {Role.REVIEWER}
@@ -257,6 +260,9 @@ def get_actor(
         roles = roles_from_names((x_dev_roles or "").split(","))
         if x_lecturer_id is None:
             return Actor(None, roles)
+        account = lecturer_dao.get_by_id(x_lecturer_id)
+        if account is not None and account.kind == AccountKind.STAFF:
+            return _staff_actor(x_lecturer_id, account.department_id)
         positions = _positions_held(position_dao, x_lecturer_id)
         effective, reviewing = _effective_roles(
             roles, x_lecturer_id, positions, user_role_dao, assignment_dao
@@ -279,6 +285,8 @@ def _effective_roles(
     every request, so a change applies at once, without a new sign-in."""
     roles = set(given) | {Role.LECTURER}
     roles |= roles_from_names(user_role_dao.roles_of(lecturer_id))
+    # A lecturer is never staff: staff is a kind of account of its own (018, _staff_actor)
+    roles.discard(Role.STAFF)
     if any(held.position is EXECUTIVE_POSITION for held in positions):
         roles.add(Role.EXECUTIVE)
     reviewing = frozenset(
@@ -288,6 +296,12 @@ def _effective_roles(
     if reviewing:
         roles.add(Role.REVIEWER)
     return frozenset(roles), reviewing
+
+
+def _staff_actor(account_id: UUID, department_id: int | None) -> Actor:
+    """A staff account (เจ้าหน้าที่, 018) is staff and nothing else: not a lecturer, so no
+    positions, no reviewing, and no role from a token group or a grant."""
+    return Actor(account_id, frozenset({Role.STAFF}), department_id=department_id)
 
 
 def _positions_held(position_dao: MemberPositionDAO, lecturer_id: UUID) -> frozenset[HeldPosition]:

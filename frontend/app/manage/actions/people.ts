@@ -32,6 +32,23 @@ export async function createLecturer(_: ActionState, form: FormData): Promise<Ac
   return state;
 }
 
+/** A department staff account (เจ้าหน้าที่, #399): admin only, always tied to one department */
+export async function createStaffAccount(_: ActionState, form: FormData): Promise<ActionState> {
+  return attempt(
+    () =>
+      backend<Lecturer>('POST', '/lecturers', {
+        body: {
+          kind: 'staff',
+          name_th: requiredText(form, 'name_th'),
+          email: requiredText(form, 'email'),
+          department_id: int(form, 'department_id'),
+          phone: text(form, 'phone'),
+        },
+      }),
+    'สร้างบัญชีเจ้าหน้าที่แล้ว'
+  );
+}
+
 export async function updateLecturer(
   lecturerId: string,
   _: ActionState,
