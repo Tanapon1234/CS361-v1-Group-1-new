@@ -75,6 +75,23 @@ class SqlSubmissionDAO(SqlDAO, SubmissionDAO):
             statement = statement.where(Submission.department_snapshot == department_id)
         return self.session.exec(statement.order_by(col(Lecturer.name_th))).all()
 
+    def list_entry_scores(
+        self, round_id: int, department_id: int | None
+    ) -> Sequence[tuple[UUID, int, Decimal, Decimal | None]]:
+        statement = (
+            select(
+                SubmissionEntry.submission_id,
+                SubmissionEntry.item_id,
+                SubmissionEntry.score,
+                SubmissionEntry.credits,
+            )
+            .join(Submission, col(Submission.id) == SubmissionEntry.submission_id)
+            .where(Submission.round_id == round_id)
+        )
+        if department_id is not None:
+            statement = statement.where(Submission.department_snapshot == department_id)
+        return self.session.exec(statement).all()
+
     def list_department_category_totals(
         self,
         department_id: int,
