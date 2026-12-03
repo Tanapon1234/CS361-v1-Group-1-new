@@ -18,6 +18,7 @@ from app.core.exceptions import (
     ServiceUnavailableError,
     UnauthorizedError,
 )
+from app.v2.models.enums import AccountKind
 from app.v2.models.lecturer import Lecturer
 from app.v2.models.teaching_offering import TeachingOffering
 from app.v3.daos.lecturer_dao import LecturerDAO
@@ -198,7 +199,8 @@ class TeachingOfferingService:
 
     def _require_lecturer(self, lecturer_id: UUID) -> Lecturer:
         lecturer = self.lecturer_dao.get_by_id(lecturer_id)
-        if lecturer is None:
+        # a staff account (018) teaches nothing, so it has no offerings either
+        if lecturer is None or lecturer.kind == AccountKind.STAFF:
             raise NotFoundError("Lecturer not found")
         return lecturer
 

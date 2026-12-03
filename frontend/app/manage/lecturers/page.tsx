@@ -16,8 +16,9 @@ import {
   secondaryButtonClass,
   withQuery,
 } from '@/components/manage/ui';
+import { StaffSheets, type SheetFilter } from '@/components/manage/staff-sheets';
 import { leaveToOwnProfile } from '@/lib/auth/guards';
-import { canManage } from '@/lib/auth/permissions';
+import { canManage, isAdmin, isExecutive } from '@/lib/auth/permissions';
 import { PAGE_SIZE, listDepartments, listLecturers } from '@/lib/backend/api';
 import { getCurrentUser } from '@/lib/backend/client';
 
@@ -34,6 +35,28 @@ export default async function LecturersPage({
   const departmentId = intParam(params.department_id);
   const active = param(params.is_active);
   const offset = intParam(params.offset) ?? 0;
+
+  // The department head reads lecturers through their workload sheets, round by round; managing
+  // the directory itself is for admins
+  const viewer = await getCurrentUser();
+  if (viewer && isExecutive(viewer) && !isAdmin(viewer)) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="อาจารย์"
+          description="ใบภาระงานของอาจารย์ในสาขาแต่ละรอบ เปิดดู ดาวน์โหลดเป็น PDF หรือ Excel ตามแบบฟอร์มของคณะ คลิกชื่อเพื่อดูโปรไฟล์"
+        />
+        <StaffSheets
+          me={viewer}
+          roundId={intParam(params.round_id)}
+          filter={(param(params.filter) ?? '') as SheetFilter}
+          path="/manage/lecturers"
+          includeSelf
+          profileLinks
+        />
+      </div>
+    );
+  }
 
   const [lecturers, departments, me] = await Promise.all([
     listLecturers({

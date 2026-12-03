@@ -16,10 +16,11 @@ class Role(StrEnum):
     ADMIN = "admin"
 
 
-#: Roles an admin grants from the app (user_role). Three roles are not granted: `lecturer` is
-#: implicit, `reviewer` is derived from an active reviewer_assignment, and `executive` is the
-#: department head, derived from holding EXECUTIVE_POSITION today.
-GRANTABLE_ROLES = frozenset({Role.STAFF, Role.ADMIN})
+#: Roles an admin grants from the app (user_role). The others are not granted: `lecturer` is
+#: implicit, `staff` is the account's kind (018, a staff account is not a lecturer), `reviewer`
+#: is derived from an active reviewer_assignment, and `executive` is the department head,
+#: derived from holding EXECUTIVE_POSITION today.
+GRANTABLE_ROLES = frozenset({Role.ADMIN})
 
 #: The single department's head: whoever holds this position today is `executive`.
 EXECUTIVE_POSITION = PositionCode.DEPT_CHAIR
@@ -56,6 +57,8 @@ class Actor:
     #: (reviewee lecturer_id, round_id) pairs this caller reviews right now: they may read
     #: that lecturer's sheet in that round and verdict it (V4 #335)
     reviewing: frozenset[tuple[UUID, int]] = field(default_factory=frozenset)
+    #: A staff account's department (018, #399): staff see only that department's data
+    department_id: int | None = None
 
     def has_any(self, *roles: Role) -> bool:
         """Admin counts as every role."""
@@ -64,6 +67,16 @@ class Actor:
     @property
     def views_all(self) -> bool:
         return self.has_any(*VIEW_ALL_ROLES)
+
+    def sees_department(self, department_id: int | None) -> bool:
+        """Sees this department's data: executive or admin anywhere, staff only in their own."""
+        if self.has_any(Role.EXECUTIVE):
+            return True
+        return (
+            Role.STAFF in self.roles
+            and self.department_id is not None
+            and department_id == self.department_id
+        )
 
     def is_lecturer(self, lecturer_id: UUID) -> bool:
         return self.lecturer_id is not None and self.lecturer_id == lecturer_id

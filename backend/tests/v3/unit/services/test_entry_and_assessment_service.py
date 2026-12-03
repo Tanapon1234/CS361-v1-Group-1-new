@@ -198,17 +198,17 @@ def test_owner_entry_is_confirmed_by_default(
     assert result.confirmed_by_owner is True
 
 
-def test_staff_in_the_same_department_may_draft_an_entry_pending_confirmation(
+def test_staff_in_the_same_department_no_longer_drafts_an_entry(
     entries: EntryService, mocks: dict[str, MagicMock]
 ) -> None:
+    """#399: staff only read sheets; the owner alone adds lines (V4 #292 drafting is gone)."""
     mocks["submission"].get_by_id.return_value = submission(SubmissionStatus.DRAFT, ACTOR)
     mocks["submission"].count_entries.return_value = 0
     mocks["lecturer"].get_by_id.return_value = STAFF_SAME_DEPT
 
-    result = entries.create_entry(uuid4(), STAFF_CALLER, EntryCreateRequest(item_id=1))
-
-    assert result.entered_by == STAFF_SAME_DEPT.lecturer_id
-    assert result.confirmed_by_owner is False
+    with pytest.raises(ForbiddenError, match="owner"):
+        entries.create_entry(uuid4(), STAFF_CALLER, EntryCreateRequest(item_id=1))
+    mocks["submission"].add.assert_not_called()
 
 
 def test_staff_in_another_department_cannot_draft_an_entry(

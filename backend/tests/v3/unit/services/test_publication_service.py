@@ -20,7 +20,8 @@ from app.v3.dtos.publication_dto import (
 from app.v3.security import Actor, Role
 from app.v3.services.publication_service import PublicationService
 
-STAFF = Actor(uuid4(), frozenset({Role.LECTURER, Role.STAFF}))
+# Changes any publication: an admin (staff lost this right in #399)
+ADMIN = Actor(uuid4(), frozenset({Role.LECTURER, Role.ADMIN}))
 
 
 @pytest.fixture
@@ -61,7 +62,7 @@ def test_update_publication_single_field(
     publication_dao.get_by_id.return_value = existing
     publication_dao.update.return_value = updated
 
-    result = service.update_publication(1, PublicationUpdateRequest(volume="9"), actor=STAFF)
+    result = service.update_publication(1, PublicationUpdateRequest(volume="9"), actor=ADMIN)
 
     publication_dao.update.assert_called_once_with(existing, {"volume": "9"})
     publication_dao.get_by_doi.assert_not_called()
@@ -80,7 +81,7 @@ def test_update_publication_multiple_fields_only_updates_sent_fields(
     result = service.update_publication(
         1,
         PublicationUpdateRequest(volume="9", pages="100-110"),
-        actor=STAFF,
+        actor=ADMIN,
     )
 
     publication_dao.update.assert_called_once_with(
@@ -98,7 +99,7 @@ def test_update_unknown_publication_raises_not_found(
     publication_dao.get_by_id.return_value = None
 
     with pytest.raises(NotFoundError, match="Publication not found"):
-        service.update_publication(99, PublicationUpdateRequest(volume="9"), actor=STAFF)
+        service.update_publication(99, PublicationUpdateRequest(volume="9"), actor=ADMIN)
 
     publication_dao.update.assert_not_called()
 
@@ -118,7 +119,7 @@ def test_update_publication_duplicate_doi_raises_conflict(
         service.update_publication(
             1,
             PublicationUpdateRequest(doi="10.1000/duplicate"),
-            actor=STAFF,
+            actor=ADMIN,
         )
 
     publication_dao.update.assert_not_called()
@@ -135,7 +136,7 @@ def test_update_publication_allows_same_record_doi(
     service.update_publication(
         1,
         PublicationUpdateRequest(doi="10.1542/hpeds.2018-0073"),
-        actor=STAFF,
+        actor=ADMIN,
     )
 
     publication_dao.update.assert_called_once_with(
@@ -157,7 +158,7 @@ def test_update_publication_unique_violation_raises_conflict(
         service.update_publication(
             1,
             PublicationUpdateRequest(doi="10.1000/concurrent"),
-            actor=STAFF,
+            actor=ADMIN,
         )
 
 
@@ -169,7 +170,7 @@ def test_update_publication_database_unavailable(
     )
 
     with pytest.raises(ServiceUnavailableError, match="Database is unreachable"):
-        service.update_publication(1, PublicationUpdateRequest(volume="9"), actor=STAFF)
+        service.update_publication(1, PublicationUpdateRequest(volume="9"), actor=ADMIN)
 
     publication_dao.update.assert_not_called()
 
@@ -293,7 +294,7 @@ def test_create_publication_success(
         citation_text="Wantanakorn, Pornchanok & ...",
     )
 
-    result = service.create_publication(data, actor=STAFF)
+    result = service.create_publication(data, actor=ADMIN)
 
     assert result.publication_id == 1
     assert result.created_at == created_at
@@ -315,7 +316,7 @@ def test_create_publication_accepts_null_optional_fields(
 
     result = service.create_publication(
         PublicationCreateRequest(title="Publication without metadata"),
-        actor=STAFF,
+        actor=ADMIN,
     )
 
     assert result.publication_year is None
@@ -341,7 +342,7 @@ def test_create_publication_duplicate_doi_raises_conflict(
                 title="Duplicate publication",
                 doi="10.1542/hpeds.2018-0073",
             ),
-            actor=STAFF,
+            actor=ADMIN,
         )
 
     publication_dao.add.assert_not_called()
@@ -361,7 +362,7 @@ def test_create_publication_unique_violation_raises_conflict(
                 title="Concurrent duplicate",
                 doi="10.1542/hpeds.2018-0073",
             ),
-            actor=STAFF,
+            actor=ADMIN,
         )
 
 
@@ -372,7 +373,7 @@ def test_create_publication_dao_error_propagates_for_rollback(
 
     with pytest.raises(RuntimeError, match="write failed"):
         service.create_publication(
-            PublicationCreateRequest(title="Failed publication"), actor=STAFF
+            PublicationCreateRequest(title="Failed publication"), actor=ADMIN
         )
 
 
@@ -389,7 +390,7 @@ def test_create_publication_database_unavailable_raises_service_unavailable(
                 title="Unavailable publication",
                 doi="10.1542/hpeds.2018-0073",
             ),
-            actor=STAFF,
+            actor=ADMIN,
         )
 
     publication_dao.add.assert_not_called()
@@ -410,7 +411,7 @@ def test_delete_existing_publication(
     publication = Publication(publication_id=7, title="A Study of Things")
     publication_dao.get_by_id.return_value = publication
 
-    result = service.delete_publication(7, actor=STAFF)
+    result = service.delete_publication(7, actor=ADMIN)
 
     assert result is None
     publication_dao.get_by_id.assert_called_once_with(7)
@@ -423,7 +424,7 @@ def test_delete_unknown_publication_raises_not_found(
     publication_dao.get_by_id.return_value = None
 
     with pytest.raises(NotFoundError, match="Publication not found"):
-        service.delete_publication(99, actor=STAFF)
+        service.delete_publication(99, actor=ADMIN)
 
     publication_dao.delete.assert_not_called()
 
@@ -439,7 +440,7 @@ def test_delete_database_unavailable_raises_service_unavailable(
     )
 
     with pytest.raises(ServiceUnavailableError, match="Database unavailable"):
-        service.delete_publication(7, actor=STAFF)
+        service.delete_publication(7, actor=ADMIN)
 
 
 def test_get_publication_database_unavailable(
@@ -556,7 +557,7 @@ def test_create_publication_saves_authors_in_order(
     publication_dao.add.return_value = publication(publication_id=5)
 
     service.create_publication(
-        PublicationCreateRequest(title="T", lecturer_ids=[first, second]), actor=STAFF
+        PublicationCreateRequest(title="T", lecturer_ids=[first, second]), actor=ADMIN
     )
 
     assert "lecturer_ids" not in publication_dao.add.call_args.args[0].model_dump()
@@ -571,6 +572,6 @@ def test_create_publication_with_unknown_author_saves_nothing(
 
     with pytest.raises(NotFoundError):
         service.create_publication(
-            PublicationCreateRequest(title="T", lecturer_ids=[uuid4()]), actor=STAFF
+            PublicationCreateRequest(title="T", lecturer_ids=[uuid4()]), actor=ADMIN
         )
     publication_dao.add.assert_not_called()

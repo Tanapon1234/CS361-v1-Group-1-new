@@ -67,9 +67,13 @@ export interface Lecturer {
   phone_extension: string | null;
   email: string;
   is_active: boolean;
+  /** 'staff' is a department staff account (เจ้าหน้าที่, #399), not a lecturer */
+  kind?: AccountKind;
   created_at: string | null;
   updated_at: string | null;
 }
+
+export type AccountKind = 'lecturer' | 'staff';
 
 export interface Education {
   education_id: number;

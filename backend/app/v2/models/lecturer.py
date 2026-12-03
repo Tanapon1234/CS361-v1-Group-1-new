@@ -5,6 +5,7 @@ import sqlalchemy as sa
 from sqlmodel import Field, SQLModel
 
 from app.v2.models.base import fk, timestamp_field
+from app.v2.models.enums import AccountKind
 
 
 class Lecturer(SQLModel, table=True):
@@ -32,3 +33,9 @@ class Lecturer(SQLModel, table=True):
     created_at: datetime | None = timestamp_field()
     updated_at: datetime | None = timestamp_field(auto_update=True)
     is_active: bool = Field(default=True, sa_column_kwargs={"server_default": sa.true()})
+    # 018: a department staff account (เจ้าหน้าที่) is kept here too, but is not a lecturer
+    kind: AccountKind = Field(
+        default=AccountKind.LECTURER,
+        sa_type=sa.String(20),
+        sa_column_kwargs={"server_default": AccountKind.LECTURER.value},
+    )

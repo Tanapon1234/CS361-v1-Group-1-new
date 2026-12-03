@@ -3,6 +3,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 from uuid import UUID
 
+from app.v2.models.enums import AccountKind
 from app.v2.models.lecturer import Lecturer
 
 
@@ -26,8 +27,10 @@ class LecturerDAO(ABC):
         limit: int,
         offset: int,
         department_id: int | None = None,
+        kind: AccountKind = AccountKind.LECTURER,
     ) -> tuple[Sequence[Lecturer], int]:
-        """Return one page of lecturers and the total number of matches."""
+        """Return one page of lecturers (or of staff accounts, by `kind`) and the total number
+        of matches."""
 
     @abstractmethod
     def add(self, lecturer: Lecturer) -> Lecturer: ...

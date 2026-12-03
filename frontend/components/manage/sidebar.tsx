@@ -12,6 +12,7 @@ import {
   FileText,
   Gauge,
   History,
+  IdCard,
   House,
   ListChecks,
   Menu,
@@ -111,14 +112,15 @@ function fullGroups(selfId: string | null): Group[] {
     {
       title: 'ข้อมูลหลัก',
       items: [
-        { href: '/manage/departments', label: 'สาขาวิชา', icon: Building2 },
-        { href: '/manage/research-interests', label: 'หัวข้อวิจัย', icon: Tags },
-        { href: '/manage/expertise', label: 'ความเชี่ยวชาญ', icon: Award },
+        { href: '/manage/departments', label: 'สาขาวิชา', icon: Building2, needs: 'admin' },
+        { href: '/manage/research-interests', label: 'หัวข้อวิจัย', icon: Tags, needs: 'admin' },
+        { href: '/manage/expertise', label: 'ความเชี่ยวชาญ', icon: Award, needs: 'admin' },
       ],
     },
     {
       title: 'ผู้ดูแลระบบ',
       items: [
+        { href: '/manage/staff', label: 'เจ้าหน้าที่', icon: IdCard, needs: 'admin' },
         { href: '/manage/user-roles', label: 'บทบาทผู้ใช้', icon: ShieldCheck, needs: 'admin' },
         { href: '/manage/audit', label: 'ประวัติการแก้ไข', icon: History, needs: 'admin' },
       ],
