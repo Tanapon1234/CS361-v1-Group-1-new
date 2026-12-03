@@ -14,7 +14,7 @@ import {
   secondaryButtonClass,
   withQuery,
 } from '@/components/manage/ui';
-import { MAX_PAGE, listLecturers, listRounds, listSubmissions } from '@/lib/backend/api';
+import { MAX_PAGE, getRoundReport, listLecturers, listRounds, listSubmissions, settle } from '@/lib/backend/api';
 import { SUBMISSION_STATUS_LABEL, formatDateTime, formatScore } from '@/lib/backend/labels';
 import type { Me, SubmissionStatus } from '@/types/backend';
 
@@ -50,11 +50,18 @@ export async function StaffSheets({
   const round = rounds.find((r) => r.id === roundId) ?? rounds[0];
   if (!round) return <EmptyNote>ยังไม่มีรอบประเมิน</EmptyNote>;
 
-  const [lecturers, sheets] = await Promise.all([
-    listLecturers({ department_id: me.lecturer.department_id ?? undefined, is_active: true, limit: MAX_PAGE }),
+  const departmentId = me.lecturer.department_id ?? undefined;
+  const [lecturers, sheets, report] = await Promise.all([
+    listLecturers({ department_id: departmentId, is_active: true, limit: MAX_PAGE }),
     listSubmissions({ round_id: round.id, limit: MAX_PAGE }),
+    settle(getRoundReport(round.id, departmentId)),
   ]);
   const sheetOf = new Map(sheets.items.map((sheet) => [sheet.lecturer_id, sheet]));
+  // Category scores of each sheet, from the round report (drafts included, like the sheet's total)
+  const categories = report.data?.rows[0]?.categories?.map((c) => ({ code: c.code, name: c.name_th })) ?? [];
+  const scoresOf = new Map(
+    (report.data?.rows ?? []).map((row) => [row.submission_id, new Map((row.categories ?? []).map((c) => [c.code, c.capped_score]))])
+  );
   const people = lecturers.items.filter((lecturer) => includeSelf || lecturer.lecturer_id !== me.lecturer.lecturer_id);
   const filed = people.filter((lecturer) => sheetOf.has(lecturer.lecturer_id)).length;
   const shown = people.filter((lecturer) => {
@@ -65,6 +72,12 @@ export async function StaffSheets({
     return true;
   });
   const exportable = shown.filter((lecturer) => sheetOf.has(lecturer.lecturer_id)).length;
+  // The total row adds up exactly the sheets the list shows
+  const listed = shown.flatMap((lecturer) => {
+    const sheet = sheetOf.get(lecturer.lecturer_id);
+    return sheet ? [sheet] : [];
+  });
+  const sumOf = (pick: (id: string) => number) => listed.reduce((total, sheet) => total + pick(sheet.id), 0);
 
   return (
     <div>
@@ -114,10 +127,34 @@ export async function StaffSheets({
             <CheckAll key="all" form="bulk-export" name="sheet" label="เลือกทุกใบ" />,
             'อาจารย์',
             'สถานะ',
-            'คะแนนหลังตัดเพดาน',
-            'ส่งเมื่อ',
+            ...categories.map((c) => (
+              <span key={c.code} title={c.name} className="whitespace-nowrap">
+                หมวด {c.code}
+              </span>
+            )),
+            'รวม',
+            <span key="sent" className="whitespace-nowrap">
+              ส่งเมื่อ
+            </span>,
             '',
           ]}
+          foot={
+            listed.length ? (
+              <tr>
+                <Td />
+                <Td>รวม {listed.length} ใบ</Td>
+                <Td />
+                {categories.map((c) => (
+                  <Td key={c.code} className="text-right">
+                    {formatScore(sumOf((id) => scoresOf.get(id)?.get(c.code) ?? 0))}
+                  </Td>
+                ))}
+                <Td className="text-right">{formatScore(listed.reduce((total, sheet) => total + sheet.capped_total, 0))}</Td>
+                <Td />
+                <Td />
+              </tr>
+            ) : null
+          }
         >
           {shown.map((lecturer) => {
             const sheet = sheetOf.get(lecturer.lecturer_id);
@@ -136,9 +173,12 @@ export async function StaffSheets({
                     />
                   ) : null}
                 </Td>
-                <Td className="font-medium text-ink">
-                  {profileLinks ? (
-                    <Link href={`/manage/lecturers/${lecturer.lecturer_id}`} className="hover:text-brand hover:underline">
+                <Td className="whitespace-nowrap font-medium text-ink">
+                  {profileLinks || sheet ? (
+                    <Link
+                      href={profileLinks ? `/manage/lecturers/${lecturer.lecturer_id}` : `${SHEETS}/${sheet?.id}`}
+                      className="hover:text-brand hover:underline"
+                    >
                       {lecturer.name_th}
                     </Link>
                   ) : (
@@ -148,11 +188,16 @@ export async function StaffSheets({
                 <Td>
                   {sheet ? <StatusBadge status={sheet.status} /> : <span className="text-ink-muted">ยังไม่มีใบ</span>}
                 </Td>
-                <Td>{sheet ? formatScore(sheet.capped_total) : '–'}</Td>
+                {categories.map((c) => (
+                  <Td key={c.code} className="text-right">
+                    {sheet ? formatScore(scoresOf.get(sheet.id)?.get(c.code) ?? 0) : '–'}
+                  </Td>
+                ))}
+                <Td className="text-right font-medium text-ink">{sheet ? formatScore(sheet.capped_total) : '–'}</Td>
                 <Td>{sheet ? formatDateTime(sheet.submitted_at) : '–'}</Td>
                 <Td>
                   {sheet ? (
-                    <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <span className="flex items-center gap-x-4 whitespace-nowrap">
                       <Link href={`${SHEETS}/${sheet.id}`} className={linkClass}>
                         เปิด
                       </Link>
@@ -184,6 +229,12 @@ export async function StaffSheets({
           })}
         </Table>
       )}
+      {categories.length ? (
+        <p className="mt-3 text-xs text-ink-muted">
+          คะแนนหลังตัดเพดาน รวมใบร่างที่ยังเปลี่ยนได้ ·{' '}
+          {categories.map((c) => `หมวด ${c.code} ${c.name}`).join(' · ')}
+        </p>
+      ) : null}
     </div>
   );
 }
