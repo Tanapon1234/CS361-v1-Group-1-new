@@ -1,0 +1,3 @@
+Method,Name,Error,Occurrences,First Seen,Last Seen
+GET,/departments/{id}/report,HTTPError('503 Server Error: Service Unavailable for url: /departments/{id}/report'),2,2026-12-03T14:34:16Z,2026-12-03T14:34:19Z
+GET,/submissions?lecturer_id,HTTPError('503 Server Error: Service Unavailable for url: /submissions?lecturer_id'),27,2026-12-03T14:34:11Z,2026-12-03T14:34:12Z

@@ -1,0 +1,5 @@
+Method,Name,Error,Occurrences,First Seen,Last Seen
+GET,/submissions/{id},HTTPError('503 Server Error: Service Unavailable for url: /submissions/{id}'),74,2026-12-03T14:36:01Z,2026-12-03T14:36:53Z
+GET,/departments/{id}/report,HTTPError('503 Server Error: Service Unavailable for url: /departments/{id}/report'),75,2026-12-03T14:35:56Z,2026-12-03T14:36:53Z
+GET,/submissions?lecturer_id,HTTPError('503 Server Error: Service Unavailable for url: /submissions?lecturer_id'),98,2026-12-03T14:35:55Z,2026-12-03T14:36:53Z
+POST,POST /submissions/{id}/entries,HTTPError('503 Server Error: Service Unavailable for url: POST /submissions/{id}/entries'),55,2026-12-03T14:36:03Z,2026-12-03T14:36:53Z
