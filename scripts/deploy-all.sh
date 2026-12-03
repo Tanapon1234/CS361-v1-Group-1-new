@@ -141,8 +141,13 @@ preflight() {
   skipped foundation || need "FOUNDATION_PARAMS points to a JSON parameter file" \
     "$([[ -f "${FOUNDATION_PARAMS}" ]] && echo ok || echo no)"
   if ! skipped foundation && skipped network && [[ -f "${FOUNDATION_PARAMS}" ]]; then
-    need "VpcId and PrivateSubnetIds in FOUNDATION_PARAMS (the network step is skipped)" \
-      "$(foundation_args --network-check)"
+    # Skipping network is fine when its stack already exists (a redeploy) or the file names a VPC
+    local vpc_ok
+    vpc_ok="$(foundation_args --network-check)"
+    if [[ "${vpc_ok}" != "ok" ]] && ! ${DRY_RUN} && [[ -n "$(output "${NETWORK_STACK}" VpcId)" ]]; then
+      vpc_ok=ok
+    fi
+    need "a VPC: VpcId and PrivateSubnetIds in FOUNDATION_PARAMS, or the ${NETWORK_STACK} stack" "${vpc_ok}"
   fi
   if ! skipped data && [[ -n "${LOAD_DATA}" ]]; then
     need "DEV_AUTH_HEADER_ENABLED=true while loading data (the loaders act as admin through dev headers)" \
