@@ -63,12 +63,15 @@ class Lecturer(HttpUser):
         else:
             self.lecturer_id = _accounts[index % len(_accounts)]
             self.headers = {"X-Lecturer-Id": self.lecturer_id, **ADMIN}
-        sheets = self.client.get(
+        response = self.client.get(
             "/api/v3/submissions",
             params={"lecturer_id": self.lecturer_id},
             headers=self.headers,
             name="/submissions?lecturer_id",
-        ).json()["items"]
+        )
+        # A throttled first call (503 when Lambda concurrency runs out) must not end the user:
+        # it is counted as a failure and the user goes on with no sheets to open or write to
+        sheets = response.json().get("items", []) if response.ok else []
         self.sheet_ids = [s["id"] for s in sheets]
         drafts = [s["id"] for s in sheets if s["status"] == "draft"]
         self.draft_id = drafts[0] if drafts else None
