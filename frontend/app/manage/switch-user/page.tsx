@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 
 import { switchUser } from '@/app/manage/actions/session';
-import { EmptyNote, Notice, PageHeader, Pager, inputClass, intParam, param, secondaryButtonClass, withQuery } from '@/components/manage/ui';
+import { EmptyNote, Notice, PageHeader, Pager, inputClass, intParam, param, buttonClass, secondaryButtonClass, withQuery } from '@/components/manage/ui';
 import { MAX_PAGE, PAGE_SIZE } from '@/lib/backend/api';
 import { cognitoEnabled } from '@/lib/auth/cognito';
 import { ROLE_LABEL } from '@/lib/backend/labels';
@@ -31,7 +31,7 @@ export default async function SwitchUserPage({
   const params = await searchParams;
   const q = param(params.q);
   const offset = intParam(params.offset) ?? 0;
-  const [lecturers, staff, departments, current] = await Promise.all([
+  const [lecturers, staff, departments, current, first] = await Promise.all([
     backend<PageResponse<Lecturer>>('GET', '/lecturers', {
       query: { q, is_active: true, limit: PAGE_SIZE, offset },
       headers: PICKER_HEADERS,
@@ -45,7 +45,18 @@ export default async function SwitchUserPage({
       headers: PICKER_HEADERS,
     }),
     currentLecturerId(),
+    backend<PageResponse<Lecturer>>('GET', '/lecturers', {
+      query: { is_active: true, limit: 1 },
+      headers: PICKER_HEADERS,
+    }),
   ]);
+  // Admin is a role on a lecturer account, not an account: act as the current lecturer, or the first one
+  const currentLecturer =
+    current && !staff.items.some((s) => s.lecturer_id === current)
+      ? (lecturers.items.find((l) => l.lecturer_id === current) ??
+        (await backend<Lecturer>('GET', `/lecturers/${current}`, { headers: PICKER_HEADERS }).catch(() => null)))
+      : null;
+  const adminAs = currentLecturer ?? first.items[0] ?? null;
   const departmentName = new Map(departments.items.map((d) => [d.id, d.name_th]));
 
   return (
@@ -58,6 +69,23 @@ export default async function SwitchUserPage({
         ระบบส่งเป็น header X-Lecturer-Id และ X-Dev-Roles ซึ่ง backend เช็คสิทธิ์ตามบทบาทจริง
         (docs/v2/permissions.md) และไม่รับ header นี้ใน production
       </Notice>
+
+      {adminAs ? (
+        <form
+          action={switchUser}
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line p-4"
+        >
+          <input type="hidden" name="lecturer_id" value={adminAs.lecturer_id} />
+          <input type="hidden" name="roles" value="admin" />
+          <div className="min-w-0">
+            <p className="font-semibold text-ink">ผู้ดูแลระบบ</p>
+            <p className="text-sm text-ink-muted">เข้าในนาม {adminAs.name_th} พร้อมบทบาทผู้ดูแลระบบ</p>
+          </div>
+          <button type="submit" className={buttonClass}>
+            เข้าเป็นผู้ดูแลระบบ
+          </button>
+        </form>
+      ) : null}
 
       <form className="flex gap-2" role="search">
         <input name="q" defaultValue={q} placeholder="ค้นหาชื่อหรืออีเมล" className={inputClass} />
