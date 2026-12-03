@@ -6,6 +6,7 @@
 
 | ส่วน | อยู่ที่ | เครื่องมือ |
 |---|---|---|
+| VPC ของระบบ: subnet ส่วนตัว 2 AZ, route table (ไม่มี NAT) | `infra/v2/network.yaml` | CloudFormation |
 | Aurora PostgreSQL, S3, IAM, log groups | `infra/v2/aws-foundation.yaml` | CloudFormation |
 | Cognito user pool และกลุ่ม | `infra/v2/cognito.yaml` | CloudFormation |
 | Lambda + API Gateway + VPC endpoints ของ backend | `infra/v2/backend-api.yaml` | CloudFormation |
@@ -21,13 +22,14 @@
 ## ลำดับใน `deploy-all.sh`
 
 0. **preflight** ตรวจก่อนสร้างอะไร: เครื่องมือที่ต้องใช้ (python3, curl, uv, zip, aws), ไฟล์พารามิเตอร์, บัญชี AWS และ region ที่จะ deploy ลง ถ้าตั้ง `EXPECTED_AWS_ACCOUNT` แล้ว credentials เป็นของบัญชีอื่น จะหยุดทันทีโดยไม่สร้างอะไรเลย
-1. **foundation** Aurora, S3, IAM
-2. **migrations** schema แล้วต่อด้วย seed (รันเฉพาะไฟล์ที่ยังไม่เคยรัน รันซ้ำได้)
-3. **cognito** user pool, กลุ่ม และบัญชีจาก `COGNITO_USERS_CSV`
-4. **backend** สร้าง zip ของ Lambda แล้ว deploy API ถ้าตั้ง `FRONTEND_ORIGIN` จะใส่ใน CORS ให้
-5. **data** (ทำเมื่อตั้ง `LOAD_DATA` เท่านั้น) `lecturers` = นำเข้าอาจารย์ 22 คน, `demo` = เพิ่มเกณฑ์ 2567-r1 รอบประเมิน และใบสาธิต ขั้นนี้เรียกผ่าน API ในนาม admin ด้วย dev header จึงต้องตั้ง `DEV_AUTH_HEADER_ENABLED=true` ระหว่างโหลด
-6. **smoke** ตรวจแบบอ่านอย่างเดียว: health, หน้าสาธารณะ, API ปฏิเสธคนที่ไม่ได้ login (401), dev auth เปิดหรือปิดตรงกับที่สั่ง deploy และถ้าเปิดอยู่ ตรวจ endpoint หลักต่อด้วย
-7. **frontend** อ่านค่า `BACKEND_API_BASE_URL`, `COGNITO_REGION`, `COGNITO_CLIENT_ID` จาก output ของ stack ถ้ามี `VERCEL_TOKEN` (กับ `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`) จะตั้งค่าบน Vercel ให้ ถ้าไม่มีจะพิมพ์ค่าออกมาให้ไปตั้งเอง
+1. **network** VPC ของระบบเอง subnet ส่วนตัวสอง AZ (Aurora ต้องมีสอง AZ) และ route table ไม่มี internet gateway และไม่มี NAT เพราะ Lambda ไม่ต้องออก internet: คุยกับ Aurora ใน VPC, ไป Secrets Manager และ S3 ผ่าน endpoint และตรวจ token ของ Cognito ด้วย key ที่ใส่ให้ตอน deploy ทางเข้าจากข้างนอกมีทางเดียวคือ API Gateway
+2. **foundation** Aurora, S3, IAM ถ้า `VpcId` และ `PrivateSubnetIds` ในไฟล์พารามิเตอร์ว่าง จะใช้ VPC จากขั้น network ถ้ากรอกไว้จะใช้ค่าที่กรอกเสมอ ระบบที่ deploy อยู่แล้วจึงไม่ย้าย VPC
+3. **migrations** schema แล้วต่อด้วย seed (รันเฉพาะไฟล์ที่ยังไม่เคยรัน รันซ้ำได้)
+4. **cognito** user pool, กลุ่ม และบัญชีจาก `COGNITO_USERS_CSV`
+5. **backend** สร้าง zip ของ Lambda แล้ว deploy API โดย Lambda อยู่ใน VPC (ยกเว้น Aurora แบบ `external-express` ซึ่งไม่มี VPC) ถ้าตั้ง `FRONTEND_ORIGIN` จะใส่ใน CORS ให้
+6. **data** (ทำเมื่อตั้ง `LOAD_DATA` เท่านั้น) `lecturers` = นำเข้าอาจารย์ 22 คน, `demo` = เพิ่มเกณฑ์ 2567-r1 รอบประเมิน และใบสาธิต ขั้นนี้เรียกผ่าน API ในนาม admin ด้วย dev header จึงต้องตั้ง `DEV_AUTH_HEADER_ENABLED=true` ระหว่างโหลด
+7. **smoke** ตรวจแบบอ่านอย่างเดียว: health, หน้าสาธารณะ, API ปฏิเสธคนที่ไม่ได้ login (401), dev auth เปิดหรือปิดตรงกับที่สั่ง deploy และถ้าเปิดอยู่ ตรวจ endpoint หลักต่อด้วย
+8. **frontend** อ่านค่า `BACKEND_API_BASE_URL`, `COGNITO_REGION`, `COGNITO_CLIENT_ID` จาก output ของ stack ถ้ามี `VERCEL_TOKEN` (กับ `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`) จะตั้งค่าบน Vercel ให้ ถ้าไม่มีจะพิมพ์ค่าออกมาให้ไปตั้งเอง
 
 ถ้า dev auth ยังเปิดอยู่ตอนจบ สคริปต์จะเตือนและพิมพ์คำสั่งที่ใช้ปิดให้
 
@@ -35,7 +37,7 @@
 
 ```bash
 aws sts get-caller-identity                     # ตรวจว่าเป็นบัญชีใหม่จริง
-cp infra/v2/parameters.dev.example.json infra/v2/parameters.dev.local.json   # กรอก VpcId, subnet และ WebAllowedOrigins (*.local.json ไม่ถูก commit)
+cp infra/v2/parameters.dev.example.json infra/v2/parameters.dev.local.json   # VpcId และ subnet เว้นว่างไว้ ขั้น network สร้างให้ (*.local.json ไม่ถูก commit)
 cp infra/v2/cognito-users.example.csv infra/v2/cognito-users.local.csv       # อีเมลต้องตรงกับอีเมลอาจารย์ในระบบ จึงจะ login เป็นคนนั้นได้
 
 export FOUNDATION_PARAMS=infra/v2/parameters.dev.local.json
@@ -75,7 +77,8 @@ Role นี้ assume ได้เฉพาะ workflow ของ repo นี้
 
 | ขั้นตอน | เหตุผล |
 |---|---|
-| ใส่ VPC / subnet ใน parameter file | เป็นค่าของบัญชี AWS แต่ละทีม ไม่ควรอยู่ใน git |
+| ใช้ VPC ที่มีอยู่แล้วแทน VPC ของระบบ (ไม่บังคับ) | กรอก `VpcId`, `PrivateSubnetIds` ในไฟล์พารามิเตอร์แล้ว `--skip network` เป็นค่าของบัญชีแต่ละทีม ไม่ควรอยู่ใน git |
+| Aurora แบบหยุดเองเมื่อว่าง (`MinCapacity` 0) | ประหยัดเมื่อไม่มีคนใช้ แต่ request แรกหลังหยุดช้าราว 15 วินาที migration รอให้ cluster ตื่นเอง ตั้ง 0.5 ถ้าต้องการให้เปิดตลอด |
 | บัญชีที่ไม่รองรับ Aurora ปกติ ต้องสร้าง cluster แบบ Express เอง (`AuroraProvisioningMode=external-express`) | CloudFormation สร้างไม่ได้ในบัญชีแบบนั้น ดู `infra/v2/README.md` |
 | ฐานข้อมูลที่มีข้อมูลจาก V1 อยู่แล้วต้องรัน `apply_migrations --baseline 001_base` ก่อนครั้งแรก | 001 ถูกรันโดย V1 migration แล้ว (บัญชีใหม่ไม่ต้องทำ) |
 | สร้าง project บน Vercel และเชื่อมกับ repo | ทำครั้งเดียวผ่านหน้าเว็บ Vercel หลังจากนั้นขั้น `frontend` ตั้งตัวแปรให้ |
