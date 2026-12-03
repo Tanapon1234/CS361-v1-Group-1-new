@@ -15,6 +15,13 @@ class AcademicRank(StrEnum):
     PROF = "prof"
 
 
+class AccountKind(StrEnum):
+    """Who a "lecturer" row is (018): an academic, or a department staff member (เจ้าหน้าที่)"""
+
+    LECTURER = "lecturer"
+    STAFF = "staff"
+
+
 class PositionCode(StrEnum):
     DEAN = "dean"
     VICE_DEAN = "vice_dean"

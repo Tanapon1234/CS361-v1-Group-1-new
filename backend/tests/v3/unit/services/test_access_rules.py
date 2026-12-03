@@ -57,6 +57,8 @@ def lecturer(lecturer_id=None, *roles: Role, positions=()) -> Actor:
         (lecturer(positions=[(PositionCode.DEPT_CHAIR, 7)]), True),
         (lecturer(positions=[(PositionCode.DEPT_COMMITTEE, 8)]), False),
         (lecturer(positions=[(PositionCode.EXEC_COMMITTEE, None)]), False),
+        (Actor(uuid4(), frozenset({Role.STAFF}), department_id=7), True),
+        (Actor(uuid4(), frozenset({Role.STAFF}), department_id=8), False),
     ],
     ids=[
         "owner",
@@ -68,6 +70,9 @@ def lecturer(lecturer_id=None, *roles: Role, positions=()) -> Actor:
         "chair-same-dept",
         "committee-other-dept",
         "exec-committee-position-only",
+        # #399: a staff account reads its own department's sheets, no other
+        "staff-same-dept",
+        "staff-other-dept",
     ],
 )
 def test_who_sees_a_submission(actor: Actor, allowed: bool) -> None:
@@ -292,10 +297,16 @@ def test_lecturers_add_only_their_own_publications(
 
 @pytest.mark.parametrize(
     ("actor", "allowed"),
-    [(lecturer(OWNER), True), (lecturer(), False), (lecturer(None, Role.STAFF), True)],
-    ids=["author", "not-an-author", "staff"],
+    [
+        (lecturer(OWNER), True),
+        (lecturer(), False),
+        (lecturer(None, Role.ADMIN), True),
+        # #399: staff no longer change publications
+        (Actor(uuid4(), frozenset({Role.STAFF}), department_id=1), False),
+    ],
+    ids=["author", "not-an-author", "admin", "staff"],
 )
-def test_authors_or_staff_change_a_publication(
+def test_authors_or_admin_change_a_publication(
     publications: PublicationService, publication_dao: MagicMock, actor: Actor, allowed: bool
 ) -> None:
     publication_dao.update.return_value = publication_dao.get_by_id.return_value

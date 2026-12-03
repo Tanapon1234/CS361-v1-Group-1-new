@@ -12,6 +12,7 @@ import {
   FileText,
   Gauge,
   History,
+  IdCard,
   House,
   ListChecks,
   Menu,
@@ -119,6 +120,7 @@ function fullGroups(selfId: string | null): Group[] {
     {
       title: 'ผู้ดูแลระบบ',
       items: [
+        { href: '/manage/staff', label: 'เจ้าหน้าที่', icon: IdCard, needs: 'admin' },
         { href: '/manage/user-roles', label: 'บทบาทผู้ใช้', icon: ShieldCheck, needs: 'admin' },
         { href: '/manage/audit', label: 'ประวัติการแก้ไข', icon: History, needs: 'admin' },
       ],

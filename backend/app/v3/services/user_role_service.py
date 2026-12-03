@@ -10,6 +10,7 @@ from uuid import UUID
 from sqlalchemy.exc import IntegrityError
 
 from app.core.exceptions import BadRequestError, ConflictError, ForbiddenError, NotFoundError
+from app.v2.models.enums import AccountKind
 from app.v2.models.user_role import UserRole
 from app.v3.daos.lecturer_dao import LecturerDAO
 from app.v3.daos.user_role_dao import UserRoleDAO
@@ -33,8 +34,11 @@ class UserRoleService:
         if actor.lecturer_id is None:
             raise ForbiddenError("Sign in as a person: a grant records who made it")
         self._require_grantable(data.role)
-        if self.lecturer_dao.get_by_id(data.lecturer_id) is None:
+        lecturer = self.lecturer_dao.get_by_id(data.lecturer_id)
+        if lecturer is None:
             raise NotFoundError("Lecturer not found")
+        if lecturer.kind == AccountKind.STAFF:
+            raise BadRequestError("A staff account is not granted roles: it only does staff work")
         try:
             row = self.user_role_dao.add(
                 UserRole(
@@ -68,9 +72,9 @@ class UserRoleService:
     def _require_grantable(role: Role) -> None:
         if role not in GRANTABLE_ROLES:
             raise BadRequestError(
-                "Only staff and admin are granted here: executive is whoever holds the "
-                "department head position, reviewer comes from a reviewer assignment, "
-                "and lecturer is implicit"
+                "Only admin is granted here: staff is a kind of account (create one on the "
+                "staff page), executive is whoever holds the department head position, "
+                "reviewer comes from a reviewer assignment, and lecturer is implicit"
             )
 
     def _to_response(self, row: UserRole) -> UserRoleResponse:

@@ -6,7 +6,8 @@ import { redirect } from 'next/navigation';
 import { cognitoEnabled } from '@/lib/auth/cognito';
 import { DEV_LECTURER_COOKIE, DEV_ROLES_COOKIE, cookieOptions } from '@/lib/auth/session';
 
-const DEV_ROLES = new Set(['staff', 'reviewer', 'executive', 'admin']);
+// staff is an account of its own (#399), not a role to add
+const DEV_ROLES = new Set(['reviewer', 'executive', 'admin']);
 const WEEK = 60 * 60 * 24 * 7;
 
 /**

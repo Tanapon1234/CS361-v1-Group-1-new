@@ -107,13 +107,23 @@ def client(lecturer_dao: MagicMock) -> Iterator[TestClient]:
 
 
 def test_valid_id_token_gives_the_linked_lecturer_and_its_groups(client: TestClient) -> None:
-    response = client.get("/who", headers=bearer(token()))
+    response = client.get(
+        "/who", headers=bearer(token(**{"cognito:groups": ["admin", "not-a-role"]}))
+    )
 
     assert response.status_code == 200
     assert response.json() == {
         "lecturer_id": str(LECTURER.lecturer_id),
-        "roles": ["lecturer", "staff"],
+        "roles": ["admin", "lecturer"],
     }
+
+
+def test_a_lecturer_in_the_staff_group_is_not_staff(client: TestClient) -> None:
+    """#399: staff is a kind of account, so a lecturer's Cognito staff group gives nothing"""
+    response = client.get("/who", headers=bearer(token()))
+
+    assert response.status_code == 200
+    assert response.json()["roles"] == ["lecturer"]
 
 
 @pytest.mark.parametrize(
@@ -271,7 +281,8 @@ def test_roles_granted_in_the_app_apply_on_the_next_request(client: TestClient) 
     finally:
         USER_ROLE_DAO.roles_of.return_value = []
 
-    assert response.json()["roles"] == ["executive", "lecturer", "staff"]
+    # the token's staff group is dropped: a lecturer is never staff (#399)
+    assert response.json()["roles"] == ["executive", "lecturer"]
 
 
 def test_an_active_reviewer_assignment_makes_the_lecturer_a_reviewer(client: TestClient) -> None:

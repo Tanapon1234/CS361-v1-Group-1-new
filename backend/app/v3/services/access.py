@@ -3,7 +3,8 @@
 from uuid import UUID
 
 from app.core.exceptions import ForbiddenError
-from app.v2.models.enums import PositionCode, SignerRole, SubmissionStatus
+from app.v2.models.enums import AccountKind, PositionCode, SignerRole, SubmissionStatus
+from app.v2.models.lecturer import Lecturer
 from app.v2.models.submission import Submission
 from app.v3.permissions import DEPARTMENT_SIGNERS
 from app.v3.security import Actor, Role
@@ -25,7 +26,8 @@ def signer_departments(actor: Actor) -> frozenset[int]:
 def can_view_submission(actor: Actor, submission: Submission) -> bool:
     return (
         actor.is_lecturer(submission.lecturer_id)
-        or actor.views_all
+        # staff read their own department's sheets only (#399)
+        or actor.sees_department(submission.department_snapshot)
         or submission.department_snapshot in signer_departments(actor)
         # a reviewer reads the sheets of the lecturers assigned to them, in the assigned round,
         # once the lecturer has submitted: a draft is still the owner's own work
@@ -39,6 +41,12 @@ def can_view_submission(actor: Actor, submission: Submission) -> bool:
 def require_view_submission(actor: Actor, submission: Submission) -> None:
     if not can_view_submission(actor, submission):
         raise ForbiddenError("You may not see this submission")
+
+
+def is_lecturer_account(lecturer: Lecturer | None) -> bool:
+    """A lecturer, not a staff account (018): only lecturers hold positions, review, author
+    publications, teach or own a sheet."""
+    return lecturer is not None and lecturer.kind == AccountKind.LECTURER
 
 
 def require_owner(actor_id: UUID, submission: Submission) -> None:
@@ -93,7 +101,10 @@ def can_sign(actor: Actor, submission: Submission, role: SignerRole) -> bool:
         case SignerRole.PERFORMER:
             return actor.is_lecturer(submission.lecturer_id)
         case SignerRole.RECEIVER:
-            return actor.has_any(Role.STAFF)
+            # staff of the sheet's department (#399); admin counts as staff
+            return Role.ADMIN in actor.roles or (
+                Role.STAFF in actor.roles and actor.department_id == department
+            )
         case SignerRole.REVIEWER:
             return (submission.lecturer_id, submission.round_id) in actor.reviewing
         case SignerRole.DEPT_CHAIR:

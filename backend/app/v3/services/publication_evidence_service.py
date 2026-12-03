@@ -169,9 +169,9 @@ class PublicationEvidenceService:
         self, publication_id: int, publication: Publication, actor: Actor
     ) -> None:
         """Same rule as changing the publication itself (PublicationService):
-        its authors or staff, and not once a reviewer has verified it."""
-        if not actor.has_any(Role.STAFF):
+        its authors or an admin, and not once a reviewer has verified it."""
+        if not actor.has_any(Role.ADMIN):
             if actor.lecturer_id not in self.publication_dao.get_author_ids(publication_id):
-                raise ForbiddenError("Only its authors or staff can attach evidence")
+                raise ForbiddenError("Only its authors or an admin can attach evidence")
             if publication.verification_status is VerificationStatus.VERIFIED:
-                raise ForbiddenError("This publication is verified; ask staff to change it")
+                raise ForbiddenError("This publication is verified; ask an admin to change it")

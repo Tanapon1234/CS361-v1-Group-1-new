@@ -173,8 +173,9 @@ def test_a_verified_publication_is_locked_for_its_authors(
     with pytest.raises(ForbiddenError, match="verified"):
         publications.delete_publication(1, actor=author)
 
-    staff = Actor(uuid4(), frozenset({Role.LECTURER, Role.STAFF}))
-    publications.update_publication(1, PublicationUpdateRequest(volume="2"), actor=staff)
+    # Only an admin changes it now (#399: staff no longer edit publications)
+    admin = Actor(uuid4(), frozenset({Role.LECTURER, Role.ADMIN}))
+    publications.update_publication(1, PublicationUpdateRequest(volume="2"), actor=admin)
 
 
 def test_an_authors_fix_sends_a_rejected_publication_back_to_pending(
