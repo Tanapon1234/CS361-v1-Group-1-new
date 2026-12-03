@@ -32,6 +32,15 @@ LIST_LIMIT = 500
 SELECTED_PUBLICATIONS = 20
 
 
+def is_public(lecturer: Lecturer) -> bool:
+    """Shown in the public directory: an active lecturer of a department. A staff account
+    (018) is not faculty, and a lecturer record without a department is a sign-in record for
+    someone who is not faculty, such as a system admin (#424)."""
+    return (
+        is_lecturer_account(lecturer) and lecturer.is_active and lecturer.department_id is not None
+    )
+
+
 class PublicFacultyService:
     def __init__(
         self,
@@ -55,12 +64,13 @@ class PublicFacultyService:
         lecturers, _ = self.lecturer_dao.find_page(
             q=None, is_active=True, limit=LIST_LIMIT, offset=0
         )
-        return PublicFacultyList(data=[self._summary(lecturer) for lecturer in lecturers])
+        return PublicFacultyList(
+            data=[self._summary(lecturer) for lecturer in lecturers if is_public(lecturer)]
+        )
 
     def get_faculty(self, lecturer_id: UUID) -> PublicFacultyDetail:
         lecturer = self.lecturer_dao.get_by_id(lecturer_id)
-        # a staff account (018) is not faculty
-        if not is_lecturer_account(lecturer) or not lecturer.is_active:
+        if lecturer is None or not is_public(lecturer):
             raise NotFoundError("Faculty not found")
 
         publications, _ = self.publication_dao.find_lecturer_page(
