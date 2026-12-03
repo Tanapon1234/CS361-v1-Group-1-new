@@ -2,6 +2,7 @@
 
 import pytest
 
+from scripts import apply_migrations
 from scripts.apply_migrations import migration_files, pending_files, seed_files, split_statements
 
 
@@ -65,3 +66,25 @@ def test_applied_seeds_are_not_run_again() -> None:
     }
 
     assert pending_files(applied, seeds=True) == []
+
+
+def test_data_api_waits_for_a_paused_cluster(monkeypatch) -> None:
+    class Resuming(Exception):
+        pass
+
+    calls = []
+
+    class Client:
+        exceptions = type("Exceptions", (), {"DatabaseResumingException": Resuming})
+
+        def execute_statement(self, **kwargs):
+            calls.append(kwargs["sql"])
+            if len(calls) < 3:
+                raise Resuming
+
+    monkeypatch.setattr(apply_migrations.time, "sleep", lambda _: None)
+    runner = apply_migrations.DataApiRunner.__new__(apply_migrations.DataApiRunner)
+    runner.client = Client()
+    runner.target = {}
+    runner._wake()
+    assert calls == ["SELECT 1"] * 3

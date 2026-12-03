@@ -24,6 +24,7 @@ because the script wraps every file in its own transaction.
 
 import argparse
 import re
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Protocol
@@ -138,7 +139,20 @@ class DataApiRunner:
 
         self.client = boto3.client("rds-data", region_name=region)
         self.target = {"resourceArn": cluster_arn, "secretArn": secret_arn, "database": database}
+        self._wake()
         self._execute(TRACKING_TABLE)
+
+    def _wake(self, attempts: int = 20, delay: float = 10.0) -> None:
+        """Wait for an auto-paused Aurora cluster (MinCapacity 0): the first call wakes it."""
+        for attempt in range(attempts):
+            try:
+                self._execute("SELECT 1")
+                return
+            except self.client.exceptions.DatabaseResumingException:
+                if attempt == attempts - 1:
+                    raise
+                print("Aurora is resuming, waiting ...", flush=True)
+                time.sleep(delay)
 
     def applied(self) -> set[str]:
         result = self._execute("SELECT version FROM schema_migration")
