@@ -6,10 +6,12 @@
 #   scripts/deploy-all.sh                       # deploy everything (needs AWS credentials)
 #   scripts/deploy-all.sh --skip foundation     # re-deploy only what changed (comma separated)
 #
-# Steps: foundation, migrations, cognito, backend, data, smoke, frontend. A preflight check runs
+# Steps: network, foundation, migrations, cognito, backend, data, smoke, frontend. A preflight check runs
 # first in a real run: AWS identity and region, required tools, and EXPECTED_AWS_ACCOUNT.
 # Inputs (environment variables; none are secrets that belong in git):
-#   FOUNDATION_PARAMS     JSON file of ParameterKey/ParameterValue (copy infra/v2/parameters.dev.example.json)
+#   FOUNDATION_PARAMS     JSON file of ParameterKey/ParameterValue (copy infra/v2/parameters.dev.example.json).
+#                         Leave VpcId / PrivateSubnetIds empty to use the network step's VPC; fill them
+#                         (and --skip network) to deploy into a VPC that already exists
 #   EXPECTED_AWS_ACCOUNT  optional; the run stops if the credentials belong to another account
 #   COGNITO_USERS_CSV     optional CSV of accounts for deploy-v2-cognito.sh (git-ignored *.local.csv)
 #   FRONTEND_ORIGIN       optional, e.g. https://cs361.vercel.app; allowed by the API's CORS
@@ -17,13 +19,14 @@
 #                         rounds and demo sheets); empty skips it. Needs DEV_AUTH_HEADER_ENABLED=true
 #   VERCEL_TOKEN          frontend step: set the Vercel variables (with VERCEL_ORG_ID, VERCEL_PROJECT_ID);
 #                         without it the step prints them
-#   AWS_REGION, PROJECT_NAME, ENVIRONMENT, FOUNDATION_STACK, API_STACK, COGNITO_STACK   as in the per-step scripts
+#   AWS_REGION, PROJECT_NAME, ENVIRONMENT, NETWORK_STACK, FOUNDATION_STACK, API_STACK, COGNITO_STACK
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REGION="${AWS_REGION:-ap-southeast-1}"
 PROJECT_NAME="${PROJECT_NAME:-cs361-v2}"
 ENVIRONMENT="${ENVIRONMENT:-dev}"
+NETWORK_STACK="${NETWORK_STACK:-cs361-v2-network-dev}"
 FOUNDATION_STACK="${FOUNDATION_STACK:-cs361-v2-aws-foundation-dev}"
 API_STACK="${API_STACK:-cs361-v2-backend-api-dev}"
 COGNITO_STACK="${COGNITO_STACK:-cs361-v2-cognito-dev}"
@@ -37,7 +40,14 @@ export AWS_REGION="${REGION}" FOUNDATION_STACK API_STACK COGNITO_STACK PROJECT_N
 if [[ -n "${FRONTEND_ORIGIN}" && -z "${CORS_ALLOW_ORIGINS:-}" ]]; then
   export CORS_ALLOW_ORIGINS="[\"${FRONTEND_ORIGIN}\",\"http://localhost:3000\"]"
 fi
-ALL_STEPS=(foundation migrations cognito backend data smoke frontend)
+# The backend Lambda joins the VPC unless Aurora is an Express cluster (which has no VPC placement)
+if [[ -z "${ATTACH_TO_VPC:-}" ]]; then
+  export ATTACH_TO_VPC=true
+  if [[ -f "${FOUNDATION_PARAMS}" ]] && grep -q '"external-express"' "${FOUNDATION_PARAMS}"; then
+    ATTACH_TO_VPC=false
+  fi
+fi
+ALL_STEPS=(network foundation migrations cognito backend data smoke frontend)
 VERCEL_VARIABLES=(BACKEND_API_BASE_URL COGNITO_REGION COGNITO_CLIENT_ID)
 
 DRY_RUN=false
@@ -46,7 +56,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run) DRY_RUN=true ;;
     --skip) SKIP=",${2:?--skip needs a comma separated list},"; shift ;;
-    -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
   shift
@@ -74,11 +84,29 @@ need() {
 }
 has() { command -v "$1" >/dev/null && echo ok || echo no; }
 
+# Parameters for the foundation stack. An empty VpcId / PrivateSubnetIds (or the example's
+# placeholder) is taken from the network stack; a filled one always wins, so an existing
+# deployment never moves to another VPC. With --network-check only report whether both are set.
 foundation_args() {
-  python3 - "${FOUNDATION_PARAMS}" <<'PY'
+  local vpc="" subnets=""
+  if [[ "${1:-}" != "--network-check" ]]; then
+    vpc="$(output "${NETWORK_STACK}" VpcId)"
+    subnets="$(output "${NETWORK_STACK}" PrivateSubnetIds)"
+  fi
+  python3 - "${FOUNDATION_PARAMS}" "${vpc}" "${subnets}" "${1:-}" <<'PY'
 import json, sys
-for item in json.load(open(sys.argv[1])):
-    print(f"{item['ParameterKey']}={item['ParameterValue']}")
+params = {i["ParameterKey"]: i["ParameterValue"] for i in json.load(open(sys.argv[1]))}
+network = {"VpcId": sys.argv[2], "PrivateSubnetIds": sys.argv[3]}
+unset = [k for k in network if not params.get(k) or "xxxx" in params[k] or "aaaa" in params[k]]
+if sys.argv[4] == "--network-check":
+    print("no" if unset else "ok")
+    sys.exit()
+for key in unset:
+    if not network[key]:
+        sys.exit(f"{key} is empty in FOUNDATION_PARAMS and the network stack has no output for it")
+    params[key] = network[key]
+for key, value in params.items():
+    print(f"{key}={value}")
 PY
 }
 
@@ -96,7 +124,7 @@ api_base_url() { echo "${API_BASE_URL:-$(output "${API_STACK}" BackendApiEndpoin
 # The AWS-side steps that will run decide whether the preflight needs AWS at all
 needs_aws() {
   local step
-  for step in foundation migrations cognito backend smoke frontend; do
+  for step in network foundation migrations cognito backend smoke frontend; do
     skipped "${step}" || return 0
   done
   [[ -z "${API_BASE_URL:-}" ]] && ! skipped data && [[ -n "${LOAD_DATA}" ]]
@@ -112,6 +140,10 @@ preflight() {
   skipped backend || need "zip installed" "$(has zip)"
   skipped foundation || need "FOUNDATION_PARAMS points to a JSON parameter file" \
     "$([[ -f "${FOUNDATION_PARAMS}" ]] && echo ok || echo no)"
+  if ! skipped foundation && skipped network && [[ -f "${FOUNDATION_PARAMS}" ]]; then
+    need "VpcId and PrivateSubnetIds in FOUNDATION_PARAMS (the network step is skipped)" \
+      "$(foundation_args --network-check)"
+  fi
   if ! skipped data && [[ -n "${LOAD_DATA}" ]]; then
     need "DEV_AUTH_HEADER_ENABLED=true while loading data (the loaders act as admin through dev headers)" \
       "$([[ "${DEV_AUTH_HEADER_ENABLED}" == "true" ]] && echo ok || echo no)"
@@ -178,11 +210,20 @@ frontend() {
 
 run_step() {
   case "$1" in
+    network)
+      aws cloudformation deploy --region "${REGION}" --stack-name "${NETWORK_STACK}" \
+        --template-file "${ROOT_DIR}/infra/v2/network.yaml" \
+        --parameter-overrides ProjectName="${PROJECT_NAME}" Environment="${ENVIRONMENT}" \
+        --no-fail-on-empty-changeset
+      ;;
     foundation)
-      mapfile -t params < <(foundation_args)
+      local args
+      args="$(foundation_args)" || return 1
+      mapfile -t params <<< "${args}"
       aws cloudformation deploy --region "${REGION}" --stack-name "${FOUNDATION_STACK}" \
         --template-file "${ROOT_DIR}/infra/v2/aws-foundation.yaml" \
-        --capabilities CAPABILITY_NAMED_IAM --parameter-overrides "${params[@]}"
+        --capabilities CAPABILITY_NAMED_IAM --parameter-overrides "${params[@]}" \
+        --no-fail-on-empty-changeset
       ;;
     migrations)
       (cd "${ROOT_DIR}/backend" && uv run python -m scripts.apply_migrations --seeds \
@@ -208,6 +249,9 @@ run_step() {
 
 describe_step() {
   case "$1" in
+    network)
+      echo "aws cloudformation deploy ${NETWORK_STACK}  <- infra/v2/network.yaml (VPC, 2 private subnets, route table; no NAT)"
+      ;;
     foundation)
       echo "aws cloudformation deploy ${FOUNDATION_STACK}  <- infra/v2/aws-foundation.yaml (Aurora, S3, IAM)"
       ;;
@@ -218,7 +262,7 @@ describe_step() {
       echo "scripts/deploy-v2-cognito.sh ${COGNITO_USERS_CSV}  <- infra/v2/cognito.yaml"
       ;;
     backend)
-      echo "scripts/deploy-v2-backend-api.sh  <- builds the Lambda zip, deploys infra/v2/backend-api.yaml (DevAuthHeaderEnabled=${DEV_AUTH_HEADER_ENABLED}${CORS_ALLOW_ORIGINS:+, CORS ${CORS_ALLOW_ORIGINS}})"
+      echo "scripts/deploy-v2-backend-api.sh  <- builds the Lambda zip, deploys infra/v2/backend-api.yaml (AttachToVpc=${ATTACH_TO_VPC}, DevAuthHeaderEnabled=${DEV_AUTH_HEADER_ENABLED}${CORS_ALLOW_ORIGINS:+, CORS ${CORS_ALLOW_ORIGINS}})"
       ;;
     data)
       case "${LOAD_DATA}" in

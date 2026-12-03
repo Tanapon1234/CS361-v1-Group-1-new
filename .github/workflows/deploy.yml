@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       skip:
-        description: Steps to skip, comma separated (foundation,migrations,cognito,backend,data,smoke,frontend)
+        description: Steps to skip, comma separated (network,foundation,migrations,cognito,backend,data,smoke,frontend)
         required: false
         default: ""
       load_data:
