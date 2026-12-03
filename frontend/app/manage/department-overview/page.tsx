@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
-import { EmptyNote, Notice, PageHeader, Stat, StatusBadge, Table, Tabs, Td, withQuery, intParam } from '@/components/manage/ui';
+import { EmptyNote, Notice, PageHeader, Stat, StatusBadge, Table, Tabs, Td, linkClass, withQuery, intParam } from '@/components/manage/ui';
+import { YearTotals } from '@/components/manage/year-totals';
 import { isExecutive, signsForDepartment } from '@/lib/auth/permissions';
 import { MAX_PAGE, getRoundReport, listDepartments, listLecturers, listRounds, settle } from '@/lib/backend/api';
 import { getCurrentUser } from '@/lib/backend/client';
 import { formatNumber } from '@/lib/backend/labels';
+import { fromRoundReports, yearTotals } from '@/lib/department-totals';
 import { categoryColor } from '@/lib/round-summary';
 import type { EvaluationRound, RoundReport, RoundReportRow } from '@/types/backend';
 
@@ -68,11 +70,15 @@ export default async function DepartmentOverviewPage({
     );
   }
 
-  const [report, previousReport, lecturers] = await Promise.all([
-    settle(getRoundReport(round.id, departmentId)),
-    previous ? settle(getRoundReport(previous.id, departmentId)) : Promise.resolve({ data: null, error: null }),
+  // Every round's report: this round and the one before it for the table, all of them for the yearly totals
+  const [reports, lecturers] = await Promise.all([
+    Promise.all(sortedRounds.map((r) => settle(getRoundReport(r.id, departmentId)))),
     listLecturers({ department_id: departmentId, is_active: true, limit: MAX_PAGE }),
   ]);
+  const report = reports[roundIndex];
+  const previousReport = previous ? reports[roundIndex + 1] : { data: null, error: null };
+  const totals = fromRoundReports(reports.flatMap((r) => (r.data ? [r.data] : [])));
+  const failed = reports.filter((r) => r.error).length;
   const tabs = sortedRounds.map((r) => ({
     href: withQuery(PATH, { round_id: r.id, department_id: departmentId }),
     label: roundName(r),
@@ -114,6 +120,25 @@ export default async function DepartmentOverviewPage({
           lecturers={lecturers.items.map((l) => ({ id: l.lecturer_id, name: l.name_th }))}
         />
       )}
+
+      <div className="space-y-3 border-t border-line pt-8">
+        <YearTotals
+          years={yearTotals(totals.rows, totals.categories, sortedRounds.map((r) => r.academic_year))}
+          categories={totals.categories}
+          current={round.academic_year}
+          basis={`นับทุกใบในแต่ละปี รวมใบร่างที่ยังเปลี่ยนได้ คะแนนหลังตัดเพดาน ปีที่ไฮไลต์คือรอบที่ดูอยู่ ตรงกับแถว "รวมทั้งสาขา" ในตารางรายคนด้านบน${failed ? ` (โหลดไม่สำเร็จ ${failed} รอบ)` : ''}`}
+          exportHref={withQuery(`${PATH}/export`, { department_id: departmentId })}
+          format={score}
+        />
+        {departmentId !== undefined ? (
+          <p className="text-sm text-ink-muted">
+            ดูคะแนนรายคนหลายปี เฉพาะใบที่ส่งแล้ว ได้ที่{' '}
+            <Link href={`/manage/departments/${departmentId}/report`} className={linkClass}>
+              รายงานสาขา
+            </Link>
+          </p>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -156,6 +181,7 @@ function Overview({
           <section>
             <h2 className="mb-3 text-base font-semibold text-ink">รายคน</h2>
             <Table
+              foot={<TotalRow rows={rows} categoryCodes={categories.map((c) => c.code)} />}
               head={[
                 'อาจารย์',
                 'สถานะ',
@@ -198,6 +224,28 @@ function Overview({
         </details>
       ) : null}
     </div>
+  );
+}
+
+/** The department's sum for the round, under the per-person rows */
+function TotalRow({ rows, categoryCodes }: { rows: RoundReportRow[]; categoryCodes: string[] }) {
+  const sum = (pick: (row: RoundReportRow) => number) => rows.reduce((total, row) => total + pick(row), 0);
+  const cut = sum((row) => row.raw_total - row.capped_total);
+  return (
+    <tr>
+      <Td>รวมทั้งสาขา</Td>
+      <Td className="font-normal text-ink-muted">{rows.length} ใบ</Td>
+      {categoryCodes.map((code) => (
+        <Td key={code} className="text-right">
+          {score(sum((row) => row.categories?.find((c) => c.code === code)?.capped_score ?? 0))}
+        </Td>
+      ))}
+      <Td className="text-right">{score(sum((row) => row.capped_total))}</Td>
+      <Td className="text-right font-normal text-ink-muted">{cut > 0.05 ? score(cut) : '–'}</Td>
+      <Td className="text-right">{formatNumber(sum((row) => row.teaching_credits))}</Td>
+      <Td />
+      <Td />
+    </tr>
   );
 }
 
