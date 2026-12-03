@@ -40,6 +40,8 @@ export function ActionForm({
   inline = false,
   submitDisabled = false,
   large = false,
+  buttonClassName,
+  buttonLabel,
 }: {
   action: FormAction;
   children?: ReactNode;
@@ -54,6 +56,10 @@ export function ActionForm({
   submitDisabled?: boolean;
   /** A touch-sized button (44px tall) */
   large?: boolean;
+  /** Replaces the variant's look, for an icon button */
+  buttonClassName?: string;
+  /** Accessible name when the label is an icon */
+  buttonLabel?: string;
 }) {
   const [state, formAction, pending] = useActionState(action, null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -77,9 +83,11 @@ export function ActionForm({
     <button
       type="submit"
       disabled={pending || submitDisabled}
-      className={`${VARIANT[variant]}${large ? ' min-h-11 px-5' : ''}`}
+      aria-label={buttonLabel}
+      title={buttonLabel}
+      className={buttonClassName ?? `${VARIANT[variant]}${large ? ' min-h-11 px-5' : ''}`}
     >
-      {pending ? 'กำลังบันทึก…' : submitLabel}
+      {pending && !buttonClassName ? 'กำลังบันทึก…' : submitLabel}
     </button>
   );
   const message = state ? (

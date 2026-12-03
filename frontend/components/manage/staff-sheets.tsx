@@ -1,4 +1,4 @@
-import { Download } from 'lucide-react';
+import { Download, FileSpreadsheet, Printer } from 'lucide-react';
 import Link from 'next/link';
 
 import { CheckAll } from '@/components/manage/check-all';
@@ -18,7 +18,7 @@ import { MAX_PAGE, listLecturers, listRounds, listSubmissions } from '@/lib/back
 import { SUBMISSION_STATUS_LABEL, formatDateTime, formatScore } from '@/lib/backend/labels';
 import type { Me, SubmissionStatus } from '@/types/backend';
 
-const PATH = '/manage/submissions';
+const SHEETS = '/manage/submissions';
 
 /**
  * Department staff read the lecturers' sheets round by round: pick a year, then every lecturer of
@@ -31,11 +31,21 @@ export async function StaffSheets({
   me,
   roundId,
   filter = '',
+  path = SHEETS,
+  includeSelf = false,
+  profileLinks = false,
 }: {
   me: Me;
   roundId: number | undefined;
   filter?: SheetFilter;
+  /** The page the tabs and filter stay on */
+  path?: string;
+  /** The department head reads their own sheet here too; staff have none */
+  includeSelf?: boolean;
+  /** Names open the lecturer's profile */
+  profileLinks?: boolean;
 }) {
+  const PATH = path;
   const rounds = (await listRounds()).items.toSorted((a, b) => b.academic_year - a.academic_year);
   const round = rounds.find((r) => r.id === roundId) ?? rounds[0];
   if (!round) return <EmptyNote>ยังไม่มีรอบประเมิน</EmptyNote>;
@@ -45,7 +55,7 @@ export async function StaffSheets({
     listSubmissions({ round_id: round.id, limit: MAX_PAGE }),
   ]);
   const sheetOf = new Map(sheets.items.map((sheet) => [sheet.lecturer_id, sheet]));
-  const people = lecturers.items.filter((lecturer) => lecturer.lecturer_id !== me.lecturer.lecturer_id);
+  const people = lecturers.items.filter((lecturer) => includeSelf || lecturer.lecturer_id !== me.lecturer.lecturer_id);
   const filed = people.filter((lecturer) => sheetOf.has(lecturer.lecturer_id)).length;
   const shown = people.filter((lecturer) => {
     const sheet = sheetOf.get(lecturer.lecturer_id);
@@ -89,7 +99,7 @@ export async function StaffSheets({
           </button>
         </form>
         {/* Ticked sheets go out as one CSV; every sheet in the list starts ticked */}
-        <form id="bulk-export" action={`${PATH}/export`} method="get">
+        <form id="bulk-export" action={`${SHEETS}/export`} method="get">
           <button type="submit" disabled={exportable === 0} className={buttonClass}>
             <Download aria-hidden size={16} strokeWidth={1.75} />
             Export ที่เลือก
@@ -126,7 +136,15 @@ export async function StaffSheets({
                     />
                   ) : null}
                 </Td>
-                <Td className="font-medium text-ink">{lecturer.name_th}</Td>
+                <Td className="font-medium text-ink">
+                  {profileLinks ? (
+                    <Link href={`/manage/lecturers/${lecturer.lecturer_id}`} className="hover:text-brand hover:underline">
+                      {lecturer.name_th}
+                    </Link>
+                  ) : (
+                    lecturer.name_th
+                  )}
+                </Td>
                 <Td>
                   {sheet ? <StatusBadge status={sheet.status} /> : <span className="text-ink-muted">ยังไม่มีใบ</span>}
                 </Td>
@@ -135,16 +153,28 @@ export async function StaffSheets({
                 <Td>
                   {sheet ? (
                     <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                      <Link href={`${PATH}/${sheet.id}`} className={linkClass}>
+                      <Link href={`${SHEETS}/${sheet.id}`} className={linkClass}>
                         เปิด
                       </Link>
+                      <Link href={`${SHEETS}/${sheet.id}/print`} className={`${linkClass} inline-flex items-center gap-1`}>
+                        <Printer aria-hidden size={14} strokeWidth={1.75} />
+                        PDF
+                      </Link>
                       <a
-                        href={`${PATH}/${sheet.id}/export`}
+                        href={`${SHEETS}/${sheet.id}/export?format=xlsx`}
+                        download
+                        className={`${linkClass} inline-flex items-center gap-1`}
+                      >
+                        <FileSpreadsheet aria-hidden size={14} strokeWidth={1.75} />
+                        Excel
+                      </a>
+                      <a
+                        href={`${SHEETS}/${sheet.id}/export`}
                         download
                         className={`${linkClass} inline-flex items-center gap-1`}
                       >
                         <Download aria-hidden size={14} strokeWidth={1.75} />
-                        Export
+                        CSV
                       </a>
                     </span>
                   ) : null}
