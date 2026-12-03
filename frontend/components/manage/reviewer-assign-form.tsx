@@ -1,10 +1,10 @@
 'use client';
 
+import { Check } from 'lucide-react';
 import { startTransition, useCallback, useMemo, useState } from 'react';
 
 import { ActionForm, type ActionState, type FormAction } from '@/components/manage/action-form';
-import { roundStatusHint, type RoundStatus } from '@/components/manage/round-status';
-import { Notice, inputClass } from '@/components/manage/ui';
+import { inputClass } from '@/components/manage/ui';
 
 export interface PickLecturer {
   id: string;
@@ -12,86 +12,76 @@ export interface PickLecturer {
   email: string | null;
 }
 
-export interface PickRound {
-  id: number;
-  name: string;
-  state: RoundStatus;
-  /** Shown under the name: the period, then the submit deadline */
-  period: string;
-  deadline: string;
-}
-
-function matchesRound(round: PickRound, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  return !q || round.name.toLowerCase().includes(q);
-}
-
 function matches(lecturer: PickLecturer, query: string): boolean {
   const q = query.trim().toLowerCase();
   return !q || lecturer.name.toLowerCase().includes(q) || (lecturer.email ?? '').toLowerCase().includes(q);
 }
 
-/** Whole row is the tap target (about 44-48px), not just the radio or checkbox */
-const ROW = 'flex min-h-12 cursor-pointer items-center gap-3 px-3 py-2 text-sm';
+const byName = (a: PickLecturer, b: PickLecturer) => a.name.localeCompare(b.name, 'th');
 
-function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
+/** Whole row is the tap target (44px), the mark sits in one column */
+const ROW =
+  'flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-sm transition-colors duration-150 hover:bg-surface-alt has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand';
+const PICKED = 'bg-surface-alt ring-1 ring-inset ring-line';
+const LIST = 'max-h-64 space-y-0.5 overflow-y-auto';
+
+/** The tick of a row: a box for many, a ring for one; the real input stays for keyboards and forms */
+function Mark({ on, round }: { on: boolean; round?: boolean }) {
   return (
-    <fieldset className="space-y-2">
-      <legend className="flex items-center gap-2 text-sm font-semibold text-ink">
-        <span className="flex size-6 items-center justify-center rounded-full bg-brand text-xs text-white">{n}</span>
-        {title}
-      </legend>
-      {children}
-    </fieldset>
+    <span
+      aria-hidden
+      className={`flex size-5 shrink-0 items-center justify-center border transition-colors duration-150 ${
+        round ? 'rounded-full' : 'rounded-md'
+      } ${on ? 'border-ink bg-ink text-surface' : 'border-line bg-surface'}`}
+    >
+      {on ? <Check size={14} strokeWidth={2} /> : null}
+    </span>
   );
 }
 
 /**
- * Assign one reviewer to several lecturers in one round, built for a phone: searchable
- * lists with full-row tap targets, the reviewer left out of the reviewee list, and a
- * button that says how many pairs it will create.
+ * Assign one reviewer to several lecturers in the round the page shows. Each lecturer says who
+ * already checks them, and those with nobody come first, so the head fills the gaps.
  */
 export function ReviewerAssignForm({
   lecturers,
-  rounds,
+  roundId,
+  reviewersOf,
   action,
 }: {
   lecturers: PickLecturer[];
-  rounds: PickRound[];
+  roundId: number;
+  /** lecturer id -> who reviews them in this round */
+  reviewersOf: Record<string, { id: string; name: string }[]>;
   action: FormAction;
 }) {
-  const [roundId, setRoundId] = useState<number | null>(rounds.find((r) => r.state === 'open')?.id ?? null);
   const [reviewerId, setReviewerId] = useState<string | null>(null);
   const [reviewees, setReviewees] = useState<Set<string>>(new Set());
-  const [roundQuery, setRoundQuery] = useState('');
   const [reviewerQuery, setReviewerQuery] = useState('');
   const [revieweeQuery, setRevieweeQuery] = useState('');
 
-  // Rounds that take assignments first (newest first, as the API sends them), then the rest
-  const roundChoices = useMemo(() => {
-    const shown = rounds.filter((candidate) => matchesRound(candidate, roundQuery));
-    return [...shown.filter((r) => r.state === 'open'), ...shown.filter((r) => r.state !== 'open')];
-  }, [rounds, roundQuery]);
-  const openCount = rounds.filter((candidate) => candidate.state === 'open').length;
-
   const reviewerChoices = useMemo(
-    () => lecturers.filter((lecturer) => matches(lecturer, reviewerQuery)),
+    () => lecturers.filter((l) => matches(l, reviewerQuery)).toSorted(byName),
     [lecturers, reviewerQuery]
   );
-  // The reviewer is never offered as a reviewee, so "same person" cannot be sent
+  // Never the reviewer themselves; nobody-yet first, then the rest by name
   const revieweeChoices = useMemo(
-    () => lecturers.filter((lecturer) => lecturer.id !== reviewerId && matches(lecturer, revieweeQuery)),
-    [lecturers, reviewerId, revieweeQuery]
+    () =>
+      lecturers
+        .filter((l) => l.id !== reviewerId && matches(l, revieweeQuery))
+        .toSorted((a, b) => Number(!!reviewersOf[a.id]) - Number(!!reviewersOf[b.id]) || byName(a, b)),
+    [lecturers, reviewerId, revieweeQuery, reviewersOf]
   );
-  const reviewer = lecturers.find((lecturer) => lecturer.id === reviewerId);
-  const round = rounds.find((candidate) => candidate.id === roundId);
+  const takenBy = (id: string) => reviewersOf[id]?.some((r) => r.id === reviewerId) ?? false;
+  const uncovered = revieweeChoices.filter((l) => !reviewersOf[l.id]);
 
   function chooseReviewer(id: string) {
     setReviewerId(id);
-    // If they were ticked as a reviewee, drop them
+    // Drop them, and anyone they already check, from the ticks
     setReviewees((current) => {
       const next = new Set(current);
       next.delete(id);
+      for (const pick of current) if (reviewersOf[pick]?.some((r) => r.id === id)) next.delete(pick);
       return next;
     });
   }
@@ -114,124 +104,61 @@ export function ReviewerAssignForm({
     [action]
   );
 
-  if (openCount === 0) {
-    return (
-      <Notice>
-        {rounds.length === 0
-          ? 'ยังไม่มีรอบประเมิน'
-          : 'ไม่มีรอบประเมินที่เปิดรับอยู่ ต้องเปิดรอบ (หรือขยายกำหนดส่ง) ก่อนจึงจะมอบหมายผู้ตรวจได้'}
-      </Notice>
-    );
-  }
-
   const count = reviewees.size;
-  const ready = roundId !== null && reviewerId !== null && count > 0;
+  const reviewer = lecturers.find((l) => l.id === reviewerId);
 
   return (
     <ActionForm
       action={submit}
       submitLabel={count > 0 ? `มอบหมาย ${count} คน` : 'มอบหมาย'}
-      submitDisabled={!ready}
+      submitDisabled={reviewerId === null || count === 0}
       large
-      className="space-y-6"
+      className="mt-4 space-y-6 [&_[data-submit-row]>button]:w-full"
     >
-      {roundId !== null ? <input type="hidden" name="round_id" value={roundId} /> : null}
+      <input type="hidden" name="round_id" value={roundId} />
       {reviewerId !== null ? <input type="hidden" name="reviewer_id" value={reviewerId} /> : null}
       {[...reviewees].map((id) => (
         <input key={id} type="hidden" name="reviewee_id" value={id} />
       ))}
 
-      <Step n={1} title="รอบประเมิน">
-        <input
-          type="search"
-          value={roundQuery}
-          onChange={(event) => setRoundQuery(event.target.value)}
-          placeholder="ค้นหารอบ เช่น 2569"
-          aria-label="ค้นหารอบประเมิน"
-          className={`${inputClass} min-h-11`}
-        />
-        <p className="text-xs text-ink-muted">
-          เปิดรับ {openCount} รอบ จากทั้งหมด {rounds.length} รอบ · มอบหมายได้เฉพาะรอบที่เปิดรับ
-        </p>
-        <div
-          role="radiogroup"
-          aria-label="รอบประเมิน"
-          className="max-h-72 divide-y divide-line-soft overflow-y-auto rounded-lg border border-line"
-        >
-          {roundChoices.length === 0 ? (
-            <p className="px-3 py-4 text-sm text-ink-muted">ไม่พบรอบ</p>
-          ) : (
-            roundChoices.map((candidate) => {
-              const usable = candidate.state === 'open';
-              return (
-                <label
-                  key={candidate.id}
-                  className={`${ROW} ${
-                    usable ? '' : 'cursor-not-allowed bg-surface-alt'
-                  } ${roundId === candidate.id ? 'bg-brand-soft' : ''}`}
-                >
-                  <input
-                    type="radio"
-                    checked={roundId === candidate.id}
-                    disabled={!usable}
-                    onChange={() => setRoundId(candidate.id)}
-                    className="size-5 shrink-0 accent-brand"
-                  />
-                  <span className="min-w-0 flex-1 py-0.5">
-                    <span className={`block font-semibold ${usable ? 'text-ink' : 'text-ink-muted'}`}>
-                      {candidate.name}
-                    </span>
-                    <span className="mt-0.5 block text-[13px] text-ink-muted">{candidate.period}</span>
-                    <span className="block text-[13px] text-ink-muted">
-                      {usable ? candidate.deadline : `${candidate.deadline} · ${roundStatusHint(candidate.state)}`}
-                    </span>
-                  </span>
-                </label>
-              );
-            })
-          )}
-        </div>
-      </Step>
-
-      <Step n={2} title="อาจารย์ผู้ตรวจ (เลือก 1 คน)">
+      <fieldset className="min-w-0 space-y-2">
+        <legend className="mb-2 text-sm font-medium text-ink">ผู้ตรวจ</legend>
         <input
           type="search"
           value={reviewerQuery}
           onChange={(event) => setReviewerQuery(event.target.value)}
           placeholder="ค้นหาชื่อหรืออีเมล"
-          aria-label="ค้นหาอาจารย์ผู้ตรวจ"
-          className={`${inputClass} min-h-11`}
+          aria-label="ค้นหาผู้ตรวจ"
+          className={inputClass}
         />
-        <div
-          role="radiogroup"
-          className="max-h-64 divide-y divide-line-soft overflow-y-auto rounded-lg border border-line"
-        >
+        <div role="radiogroup" aria-label="ผู้ตรวจ" className={`${LIST} max-h-52`}>
           {reviewerChoices.length === 0 ? (
-            <p className="px-3 py-4 text-sm text-ink-muted">ไม่พบอาจารย์</p>
+            <p className="px-2 py-3 text-sm text-ink-muted">ไม่พบอาจารย์</p>
           ) : (
-            reviewerChoices.map((lecturer) => (
-              <label key={lecturer.id} className={`${ROW} ${reviewerId === lecturer.id ? 'bg-brand-soft' : ''}`}>
-                <input
-                  type="radio"
-                  checked={reviewerId === lecturer.id}
-                  onChange={() => chooseReviewer(lecturer.id)}
-                  className="size-5 accent-brand"
-                />
-                <span className="min-w-0">
-                  <span className="block truncate text-ink">{lecturer.name}</span>
-                  {lecturer.email ? (
-                    <span className="block truncate text-xs text-ink-muted">{lecturer.email}</span>
-                  ) : null}
-                </span>
-              </label>
-            ))
+            reviewerChoices.map((lecturer) => {
+              const on = reviewerId === lecturer.id;
+              return (
+                <label key={lecturer.id} className={`${ROW} ${on ? PICKED : ''}`}>
+                  <input
+                    type="radio"
+                    name="reviewer_pick"
+                    checked={on}
+                    onChange={() => chooseReviewer(lecturer.id)}
+                    className="sr-only"
+                  />
+                  <Mark on={on} round />
+                  <span className={`min-w-0 truncate ${on ? 'font-medium text-ink' : 'text-ink'}`}>{lecturer.name}</span>
+                </label>
+              );
+            })
           )}
         </div>
-      </Step>
+      </fieldset>
 
-      <Step n={3} title="อาจารย์ที่ต้องถูกตรวจ (เลือกได้หลายคน)">
+      <fieldset className="min-w-0 space-y-2">
+        <legend className="mb-2 text-sm font-medium text-ink">อาจารย์ที่ต้องตรวจ</legend>
         {!reviewer ? (
-          <p className="rounded-lg bg-surface-alt px-3 py-3 text-sm text-ink-muted">เลือกอาจารย์ผู้ตรวจก่อน</p>
+          <p className="text-sm text-ink-muted">เลือกผู้ตรวจก่อน</p>
         ) : (
           <>
             <input
@@ -239,57 +166,71 @@ export function ReviewerAssignForm({
               value={revieweeQuery}
               onChange={(event) => setRevieweeQuery(event.target.value)}
               placeholder="ค้นหาชื่อหรืออีเมล"
-              aria-label="ค้นหาอาจารย์ที่ต้องถูกตรวจ"
-              className={`${inputClass} min-h-11`}
+              aria-label="ค้นหาอาจารย์ที่ต้องตรวจ"
+              className={inputClass}
             />
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-              <p aria-live="polite" className="text-ink-muted">
-                เลือกแล้ว <strong className="text-ink">{count}</strong> คน · อาจารย์ผู้ตรวจ: {reviewer.name}
-                {round ? ` · ${round.name}` : ''}
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
+              <p aria-live="polite" className="tabular-nums text-ink-muted">
+                เลือก {count} คน
               </p>
-              <div className="flex gap-2">
+              <div className="flex gap-3">
                 <button
                   type="button"
-                  onClick={() => setReviewees((current) => new Set([...current, ...revieweeChoices.map((l) => l.id)]))}
-                  className="min-h-11 rounded-lg border border-line px-3 font-semibold text-ink hover:border-brand hover:text-brand"
+                  disabled={uncovered.length === 0}
+                  onClick={() => setReviewees((current) => new Set([...current, ...uncovered.map((l) => l.id)]))}
+                  className="font-medium text-ink underline-offset-4 hover:underline disabled:text-ink-muted disabled:no-underline"
                 >
-                  เลือกทั้งหมดที่แสดง
+                  เลือกคนที่ยังไม่มีผู้ตรวจ ({uncovered.length})
                 </button>
                 <button
                   type="button"
-                  onClick={() => setReviewees(new Set())}
                   disabled={count === 0}
-                  className="min-h-11 rounded-lg border border-line px-3 font-semibold text-ink hover:border-brand hover:text-brand disabled:opacity-50"
+                  onClick={() => setReviewees(new Set())}
+                  className="font-medium text-ink-muted underline-offset-4 hover:text-ink hover:underline disabled:opacity-50 disabled:hover:no-underline"
                 >
                   ล้าง
                 </button>
               </div>
             </div>
-            <div className="max-h-80 divide-y divide-line-soft overflow-y-auto rounded-lg border border-line">
+            <div className={`${LIST} max-h-80`}>
               {revieweeChoices.length === 0 ? (
-                <p className="px-3 py-4 text-sm text-ink-muted">ไม่พบอาจารย์</p>
+                <p className="px-2 py-3 text-sm text-ink-muted">ไม่พบอาจารย์</p>
               ) : (
-                revieweeChoices.map((lecturer) => (
-                  <label key={lecturer.id} className={`${ROW} ${reviewees.has(lecturer.id) ? 'bg-brand-soft' : ''}`}>
-                    <input
-                      type="checkbox"
-                      checked={reviewees.has(lecturer.id)}
-                      onChange={() => toggle(lecturer.id)}
-                      className="size-5 accent-brand"
-                    />
-                    <span className="min-w-0">
-                      <span className="block truncate text-ink">{lecturer.name}</span>
-                      {lecturer.email ? (
-                        <span className="block truncate text-xs text-ink-muted">{lecturer.email}</span>
-                      ) : null}
-                    </span>
-                  </label>
-                ))
+                revieweeChoices.map((lecturer) => {
+                  const already = takenBy(lecturer.id);
+                  const on = reviewees.has(lecturer.id);
+                  const others = reviewersOf[lecturer.id] ?? [];
+                  return (
+                    <label
+                      key={lecturer.id}
+                      className={`${ROW} ${on ? PICKED : ''} ${already ? 'cursor-default opacity-60 hover:bg-transparent' : ''}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={on || already}
+                        disabled={already}
+                        onChange={() => toggle(lecturer.id)}
+                        className="sr-only"
+                      />
+                      <Mark on={on || already} />
+                      <span className="min-w-0">
+                        <span className="block truncate text-ink">{lecturer.name}</span>
+                        <span className={`block truncate text-xs ${others.length ? 'text-ink-muted' : 'text-brand'}`}>
+                          {already
+                            ? 'ผู้ตรวจคนนี้ตรวจอยู่แล้ว'
+                            : others.length
+                              ? `ตรวจโดย ${others.map((r) => r.name).join(', ')}`
+                              : 'ยังไม่มีผู้ตรวจ'}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })
               )}
             </div>
           </>
         )}
-      </Step>
+      </fieldset>
     </ActionForm>
   );
 }

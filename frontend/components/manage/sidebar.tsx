@@ -112,7 +112,7 @@ function fullGroups(selfId: string | null): Group[] {
     {
       title: 'ข้อมูลหลัก',
       items: [
-        { href: '/manage/departments', label: 'สาขาวิชา', icon: Building2 },
+        { href: '/manage/departments', label: 'สาขาวิชา', icon: Building2, needs: 'admin' },
         { href: '/manage/research-interests', label: 'หัวข้อวิจัย', icon: Tags },
         { href: '/manage/expertise', label: 'ความเชี่ยวชาญ', icon: Award },
       ],
