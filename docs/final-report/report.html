@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>CS361 Final Report: ระบบผลงานและภาระงานอาจารย์</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap');
+  @page { size: A4; margin: 20mm 18mm 18mm 18mm; }
+  * { box-sizing: border-box; }
+  body { font-family: 'Sarabun', 'Noto Sans Thai', sans-serif; font-size: 11.5pt; line-height: 1.55; color: #1f2328; margin: 0; }
+  h1 { font-size: 17pt; margin: 0 0 8pt; padding-bottom: 4pt; border-bottom: 1.5pt solid #b0002a; break-after: avoid; }
+  h2 { font-size: 13pt; margin: 14pt 0 5pt; break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 10pt 0 3pt; break-after: avoid; }
+  p { margin: 0 0 6pt; }
+  ul, ol { margin: 0 0 6pt; padding-left: 18pt; }
+  li { margin-bottom: 2pt; }
+  table { width: 100%; border-collapse: collapse; margin: 4pt 0 10pt; font-size: 10pt; break-inside: auto; }
+  th, td { border: 0.6pt solid #c9cdd2; padding: 3pt 5pt; vertical-align: top; text-align: left; }
+  th { background: #f2f3f5; font-weight: 600; }
+  tr { break-inside: avoid; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  code { font-family: 'DejaVu Sans Mono', monospace; font-size: 8.6pt; background: #f2f3f5; padding: 0 2pt; border-radius: 2pt; }
+  .chapter { break-before: page; }
+  .muted { color: #59636e; }
+  .small { font-size: 9.5pt; }
+  figure { margin: 6pt 0 10pt; break-inside: avoid; }
+  figure img { width: 100%; border: 0.6pt solid #c9cdd2; }
+  figcaption { font-size: 9.5pt; color: #59636e; margin-top: 3pt; }
+  .ok { color: #1a7f37; font-weight: 600; }
+  .part { color: #9a6700; font-weight: 600; }
+
+  /* cover */
+  .cover { height: 250mm; display: flex; flex-direction: column; justify-content: space-between; }
+  .cover .top { margin-top: 30mm; }
+  .cover .course { font-size: 12pt; color: #59636e; letter-spacing: 0.5pt; }
+  .cover .title { font-size: 26pt; font-weight: 700; line-height: 1.25; margin: 10pt 0 4pt; }
+  .cover .en { font-size: 14pt; color: #59636e; }
+  .cover .rule { width: 60mm; height: 2pt; background: #b0002a; margin: 16pt 0; }
+  .cover .kind { font-size: 15pt; font-weight: 600; }
+  .cover .who { font-size: 12pt; }
+  .cover .who td { border: none; padding: 1pt 12pt 1pt 0; font-size: 12pt; }
+
+  /* architecture diagram */
+  .arch { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6pt; margin: 6pt 0 4pt; font-size: 9.5pt; break-inside: avoid; }
+  .box { border: 0.8pt solid #8c959f; border-radius: 4pt; padding: 4pt 6pt; background: #fff; }
+  .box b { display: block; font-size: 10pt; }
+  .zone { border: 1pt dashed #b0002a; border-radius: 6pt; padding: 6pt; grid-column: 1 / span 3; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6pt; }
+  .zone .label { grid-column: 1 / span 3; font-size: 9pt; color: #b0002a; font-weight: 600; }
+  .arrow { grid-column: 1 / span 3; text-align: center; color: #59636e; font-size: 9pt; }
+</style>
+</head>
+<body>
+
+<!-- ============ COVER ============ -->
+<section class="cover">
+  <div class="top">
+    <div class="course">CS361 Cloud Projects · โจทย์ที่ 2</div>
+    <div class="title">ระบบผลงานและภาระงานอาจารย์</div>
+    <div class="en">Faculty Output &amp; Workload Management System</div>
+    <div class="rule"></div>
+    <div class="kind">รายงานโครงงานฉบับสมบูรณ์ (Final Report)</div>
+    <p class="muted" style="margin-top:6pt">ครอบคลุม V1–V7 สถาปัตยกรรมบน AWS ผลการทดสอบ และการทบทวนสถาปัตยกรรม · Evidence Index อยู่ในภาคผนวก ข</p>
+  </div>
+  <div class="who">
+    <table>
+      <tr><td class="muted">ผู้จัดทำ</td><td>ธนพล เตชะอนันตกิจ</td></tr>
+      <tr><td class="muted">รหัสนักศึกษา</td><td>6709450016</td></tr>
+      <tr><td class="muted">กลุ่ม</td><td>G900-01</td></tr>
+      <tr><td class="muted">วันที่</td><td>3 ธันวาคม 2569</td></tr>
+    </table>
+    <p class="small muted" style="margin-top:10pt">
+      Repository: github.com/Tanapon1234/CS361-v1-Group-1-new<br>
+      ระบบที่ใช้งาน: cs-361-v1-group-1-new.vercel.app
+    </p>
+  </div>
+</section>
+
+<!-- ============ 1 ============ -->
+<section class="chapter">
+<h1>1. บทนำ</h1>
+<h2>1.1 ปัญหา</h2>
+<p>ข้อมูลผลงานและภาระงานของอาจารย์ (การสอน งานวิจัย งานบริการวิชาการ การดูแลนักศึกษา) กระจายอยู่หลายไฟล์และหลายรูปแบบ ทุกปีสาขาต้องรวบรวม ตรวจสอบ และสรุปด้วยมือ จึงเสียเวลา ข้อมูลซ้ำหรือขาด และมองภาพรวมระดับสาขาได้ยาก</p>
+<h2>1.2 เป้าหมาย</h2>
+<p>สร้างระบบกลางที่เก็บข้อมูลหลายประเภท หลายปีการศึกษา ใช้ได้หลายบทบาท สรุปได้ทั้งระดับบุคคลและระดับสาขา และช่วยจัดทำร่าง Workload Sheet กับรายงานประจำปี โดยพัฒนาเป็นขั้นตาม V1–V7</p>
+<h2>1.3 ผู้ใช้และบทบาทในระบบ</h2>
+<table>
+  <tr><th style="width:26%">ผู้ใช้ตามโจทย์</th><th style="width:22%">บทบาทในระบบ</th><th>ทำอะไรได้</th></tr>
+  <tr><td>ผู้ใช้ทั่วไป</td><td>ไม่ต้อง login</td><td>ดูรายชื่อ โปรไฟล์ และผลงานที่เปิดเผยได้</td></tr>
+  <tr><td>อาจารย์</td><td><code>lecturer</code></td><td>กรอก แก้ และติดตามใบภาระงาน ผลงานตีพิมพ์ รายวิชาที่สอน หลักฐานของตัวเอง ยืนยันรายการที่เจ้าหน้าที่กรอกแทน</td></tr>
+  <tr><td>เจ้าหน้าที่สาขา</td><td><code>staff</code> (บัญชีแยกชนิด)</td><td>กรอกรายการแทนอาจารย์ในสาขา (สถานะรอยืนยัน) ติดตามความครบถ้วน และ export</td></tr>
+  <tr><td>ผู้ตรวจสอบ</td><td><code>reviewer</code></td><td>รับรองหรือส่งกลับผลงานและหลักฐาน เฉพาะอาจารย์ที่ได้รับมอบหมายในรอบที่เปิดอยู่</td></tr>
+  <tr><td>ผู้บริหาร</td><td><code>executive</code> (จากตำแหน่งหัวหน้าสาขา)</td><td>ดูภาพรวมและรายงานสาขา อนุมัติใบ มอบหมายผู้ตรวจ</td></tr>
+  <tr><td>ผู้ดูแลระบบ</td><td><code>admin</code></td><td>จัดการ master data เกณฑ์ รอบประเมิน บทบาท และดู audit log</td></tr>
+</table>
+
+<h1 style="margin-top:14pt">2. สรุปผลตาม Functional Requirements</h1>
+<table>
+  <tr><th style="width:7%">ID</th><th style="width:33%">Requirement (ย่อ)</th><th style="width:10%">สถานะ</th><th>สิ่งที่ระบบมี</th></tr>
+  <tr><td>FR1</td><td>ผู้ใช้ทั่วไปดูประวัติและผลงานที่เผยแพร่ได้</td><td class="ok">ครบ</td><td>หน้า <code>/faculties</code> และ <code>/public/v3</code> ไม่ต้อง login ไม่คืนอีเมล เบอร์โทร หรือข้อมูลภาระงาน</td></tr>
+  <tr><td>FR2</td><td>เก็บผลงานและภาระงานหลายประเภท หลายปี</td><td class="ok">ครบ</td><td>Aurora PostgreSQL: ใบภาระงานต่อรอบประเมิน รายการตามหมวดของเกณฑ์ ผลงานตีพิมพ์ รายวิชาที่สอน ประวัติการศึกษา ความเชี่ยวชาญ</td></tr>
+  <tr><td>FR3</td><td>อาจารย์เพิ่ม แก้ ติดตามข้อมูลตัวเอง</td><td class="ok">ครบ</td><td>หน้า "ใบภาระงาน" และ "สรุปภาระงานของฉัน" เทียบเกณฑ์ขั้นต่ำและรอบก่อน แก้ได้เฉพาะใบที่ยังไม่ถูกอนุมัติ</td></tr>
+  <tr><td>FR4</td><td>เก็บหลักฐานประกอบ</td><td class="ok">ครบ</td><td>ไฟล์หลักฐาน รูป และ CV เก็บใน S3 ผ่าน presigned URL แนบกับรายการหรือผลงานตีพิมพ์</td></tr>
+  <tr><td>FR5</td><td>Login และสิทธิ์ตามบทบาท</td><td class="ok">ครบ</td><td>Amazon Cognito และตรวจสิทธิ์สองชั้น: ตาราง route (ทุก endpoint ต้องอยู่ในตาราง มี test บังคับ) และการตรวจตามข้อมูลใน service</td></tr>
+  <tr><td>FR6</td><td>ตรวจ รับรอง ส่งกลับแก้ไข</td><td class="ok">ครบ</td><td>ใบภาระงาน: ร่าง → ส่ง → ตรวจ → อนุมัติระดับสาขา หรือส่งกลับ ผลงาน/หลักฐาน: pending, verified, rejected พร้อมเหตุผล</td></tr>
+  <tr><td>FR7</td><td>ดูสรุปตามปี ประเภทงาน เงื่อนไข</td><td class="ok">ครบ</td><td>สรุปรายคน กรองช่วงปี หมวด และสถานะ</td></tr>
+  <tr><td>FR8</td><td>ข้อมูลรวมระดับสาขา ค้นหา กรอง เปรียบเทียบ</td><td class="ok">ครบ</td><td>ภาพรวมสาขา (ทีละรอบ ยอดรวมรายปี) และรายงานสาขา (ช่วงปี หมวด รายคน รายชื่อคนที่ยังไม่มีข้อมูล)</td></tr>
+  <tr><td>FR9</td><td>ร่าง Workload Sheet และรายงาน export ได้</td><td class="ok">ครบ</td><td>ใบภาระงานส่งออกเป็น Excel ตามแบบฟอร์มของคณะ (สูตรของแบบฟอร์มคำนวณเอง) PDF และ CSV รายงานสาขาเป็น Excel ที่ยอดรวมเป็นสูตร SUMIF/COUNTIF</td></tr>
+  <tr><td>FR10</td><td>รับหรือแลกเปลี่ยนข้อมูลจากระบบอื่น</td><td class="part">บางส่วน</td><td>นำเข้าข้อมูลอาจารย์จากเว็บสาขา (V1 snapshot) เข้าฐานข้อมูลผ่าน API, นำเข้า CSV ของรายวิชาที่สอนและรายการในใบ (ตรวจทีละแถวก่อนบันทึก), ส่งออก Excel/CSV ยังไม่มีการเชื่อมกับระบบทะเบียนหรือระบบของมหาวิทยาลัยโดยตรง</td></tr>
+</table>
+<p class="small muted">"ครบ" หมายถึงมีในระบบที่ deploy และผ่าน test ของ repository ยังไม่ได้ทดสอบกับผู้ใช้จริงที่โจทย์แนะนำ (ดูหัวข้อ 6)</p>
+</section>
+
+<!-- ============ 3 ============ -->
+<section class="chapter">
+<h1>3. สถาปัตยกรรม</h1>
+<figure style="margin-top:2pt"><img src="architecture.svg" style="border:none"><figcaption>รูปที่ 1 สถาปัตยกรรมที่ deploy จริงบน AWS ap-southeast-1 (V3–V6) ทุกส่วนบน AWS สร้างด้วย CloudFormation (หัวข้อ 4.5)</figcaption></figure>
+
+<h2>3.1 บริการที่ใช้และเหตุผลที่เลือก</h2>
+<table>
+  <tr><th style="width:21%">บริการ</th><th style="width:30%">ทำหน้าที่</th><th>เหตุผลที่เลือก</th></tr>
+  <tr><td>Vercel + Next.js 16</td><td>หน้าเว็บสาธารณะและระบบจัดการ</td><td>ทีมใช้มาตั้งแต่ V1 deploy อัตโนมัติจาก git, Server Actions ทำให้ token อยู่ฝั่ง server เท่านั้น และแพ็กเกจ Hobby ไม่มีค่าใช้จ่าย</td></tr>
+  <tr><td>Amazon Cognito</td><td>login, กลุ่มบทบาท, ออก ID token</td><td>ไม่ต้องเก็บรหัสผ่านเอง, ฟรีในระดับผู้ใช้ของสาขา, token เป็น RS256 จึงตรวจใน Lambda ด้วย JWKS ได้โดยไม่ต้องเรียก Cognito ทุกครั้ง</td></tr>
+  <tr><td>API Gateway (HTTP API)</td><td>ทางเข้าเดียวของ API, CORS</td><td>ถูกกว่าและหน่วงน้อยกว่า REST API เพราะระบบไม่ต้องใช้ฟีเจอร์ของ REST API (API key, usage plan)</td></tr>
+  <tr><td>AWS Lambda (FastAPI)</td><td>business logic, ตรวจสิทธิ์, audit log</td><td>คิดเงินตามการใช้ ระบบใช้หนักเป็นช่วงรอบประเมิน ไม่ต้องดูแลเครื่อง โค้ดเดียวกันรันในเครื่องด้วย uvicorn ได้ จึงทดสอบง่าย</td></tr>
+  <tr><td>Aurora PostgreSQL Serverless v2</td><td>ข้อมูลอาจารย์ ใบภาระงาน ผลงาน เกณฑ์</td><td>ข้อมูลสัมพันธ์กันและรายงานต้อง aggregate ข้ามปี จึงเหมาะกับ SQL, ขยายตามโหลด และหยุดเหลือ 0 ACU เมื่อว่าง</td></tr>
+  <tr><td>VPC ส่วนตัว (ไม่มี NAT)</td><td>แยก Lambda และฐานข้อมูลออกจาก internet</td><td>ฐานข้อมูลไม่มีทางเข้าจากภายนอก และไม่ต้องจ่ายค่า NAT Gateway</td></tr>
+  <tr><td>VPC endpoint: S3 (gateway), Secrets Manager (interface)</td><td>ให้ Lambda ใน VPC เรียก S3 และ Secrets Manager</td><td>gateway endpoint ของ S3 ไม่มีค่าใช้จ่าย ส่วน interface endpoint ถูกกว่า NAT และไม่เปิดทางออก internet</td></tr>
+  <tr><td>Secrets Manager</td><td>รหัสผ่านฐานข้อมูล</td><td>Aurora สร้างและจัดการรหัสเอง ไม่มีรหัสใน repo หรือในตัวแปรของ Lambda</td></tr>
+  <tr><td>Amazon S3</td><td>รูป CV หลักฐาน และ zip ของ Lambda</td><td>browser อัปโหลดและดาวน์โหลดตรงผ่าน presigned URL ไฟล์จึงไม่ผ่าน Lambda (ไม่ติดเพดาน payload และไม่เปลืองเวลา Lambda), bucket ปิด public</td></tr>
+  <tr><td>RDS Data API</td><td>รัน migration, seed และ load test</td><td>เข้าฐานข้อมูลส่วนตัวจากนอก VPC ได้ด้วยสิทธิ์ IAM โดยไม่ต้องเปิด bastion host</td></tr>
+  <tr><td>CloudWatch Logs</td><td>log ของ Lambda และ Aurora</td><td>มีมาพร้อม Lambda ใช้ดู error และ throttle (ใช้วิเคราะห์ใน V6) เก็บ 14 วันเพื่อคุมค่าใช้จ่าย</td></tr>
+  <tr><td>CloudFormation + GitHub Actions</td><td>สร้างโครงสร้างทั้งหมด, CI, deploy</td><td>สร้างซ้ำได้ด้วยคำสั่งเดียว (V5) และ deploy จาก GitHub ใช้ OIDC จึงไม่ต้องเก็บ AWS key</td></tr>
+</table>
+
+
+<h2>3.2 การตัดสินใจหลักและ Trade-off</h2>
+<table>
+  <tr><th style="width:14%">เรื่อง</th><th style="width:20%">ที่เลือก</th><th style="width:15%">ทางเลือกอื่น</th><th>เหตุผลและสิ่งที่ยอมแลก</th></tr>
+  <tr><td>Compute ของ API</td><td>Lambda + API Gateway</td><td>ECS/Fargate, EC2</td><td>คิดเงินตามการใช้ เหมาะกับการใช้งานเป็นช่วง (รอบประเมิน) ไม่ต้องดูแลเครื่อง แลกกับ cold start ราว 6 วินาที (วัดใน V6)</td></tr>
+  <tr><td>ฐานข้อมูล</td><td>Aurora PostgreSQL Serverless v2</td><td>DynamoDB, RDS ขนาดคงที่</td><td>ข้อมูลเป็นความสัมพันธ์ (อาจารย์–ใบ–รายการ–เกณฑ์) และรายงานต้อง aggregate ข้ามปี จึงเหมาะกับ SQL ขยายและหยุดตามโหลดได้ แลกกับ request แรกหลังหยุดช้าราว 15 วินาที</td></tr>
+  <tr><td>การเชื่อม Lambda กับ DB</td><td>Lambda ใน VPC ต่อ PostgreSQL ตรง</td><td>ใช้ Data API ทุก query</td><td>query รายงานเป็น SQL ซับซ้อนและหลายคำสั่ง การต่อตรงเร็วกว่าและใช้ transaction ปกติ Data API เก็บไว้ใช้งาน admin จากนอก VPC</td></tr>
+  <tr><td>เครือข่าย</td><td>VPC ส่วนตัว ไม่มี NAT</td><td>NAT Gateway</td><td>Lambda ไม่ต้องออก internet (JWKS ใส่ตอน deploy, S3/Secrets ผ่าน endpoint) ประหยัดค่า NAT และลดช่องทางโจมตี แลกกับการต้องเพิ่ม endpoint ถ้าวันหน้าต้องเรียกบริการภายนอก</td></tr>
+  <tr><td>Login</td><td>Cognito, login ฝั่ง server</td><td>เขียน auth เอง, ให้ browser ถือ token</td><td>ไม่เก็บรหัสผ่านเอง token อยู่ใน cookie httpOnly จึงไม่ถูก JavaScript อ่านได้ ผูกบัญชีกับอาจารย์ด้วยอีเมลที่ยืนยันแล้ว</td></tr>
+  <tr><td>Frontend</td><td>Next.js บน Vercel</td><td>S3 + CloudFront</td><td>ทีมใช้ Vercel ตั้งแต่ V1 deploy ตาม git อัตโนมัติ แลกกับการที่ frontend อยู่นอก AWS และต้องตั้งตัวแปรแยก</td></tr>
+  <tr><td>รายงานสาขา</td><td>คำนวณจากยอดที่บันทึกตอนส่ง (frozen)</td><td>คำนวณจากรายการทุกครั้ง</td><td>ตัวเลขของใบที่ส่งแล้วไม่เปลี่ยนตามการแก้เกณฑ์ภายหลัง และ query เร็วกว่า หน้าภาพรวมที่ต้องเห็นใบร่างใช้การคำนวณสดแทน และระบุไว้ใต้ตาราง</td></tr>
+</table>
+
+<h2>3.3 ค่าใช้จ่ายโดยประมาณ</h2>
+<p>สมมติการใช้งานระดับสาขา: ผู้ใช้ประมาณ 30 คน ใช้ระบบราว 4 ชั่วโมงต่อวันทำการ (ประมาณ 90 ชั่วโมงต่อเดือน) ข้อมูลไม่กี่ GB ราคาเป็นค่าประมาณของ region ap-southeast-1 เป็นดอลลาร์สหรัฐต่อเดือน ควรยืนยันด้วย AWS Pricing Calculator ก่อนใช้จริง</p>
+<table>
+  <tr><th style="width:30%">รายการ</th><th style="width:44%">คิดจาก</th><th class="num">ต่อเดือน (USD)</th></tr>
+  <tr><td>VPC interface endpoint (Secrets Manager)</td><td>คิดรายชั่วโมงตลอดเวลา 2 AZ × 730 ชั่วโมง</td><td class="num">~19</td></tr>
+  <tr><td>Aurora Serverless v2 (compute)</td><td>ราว 90 ชั่วโมง × เฉลี่ย 1 ACU, ตอนว่างหยุดเหลือ 0</td><td class="num">~15</td></tr>
+  <tr><td>Aurora storage และ I/O</td><td>ข้อมูลประมาณ 1 GB</td><td class="num">~1</td></tr>
+  <tr><td>Secrets Manager</td><td>1 secret</td><td class="num">~0.4</td></tr>
+  <tr><td>Lambda, API Gateway</td><td>คำขอหลักหมื่นถึงแสนต่อเดือน อยู่ในหรือใกล้ free tier</td><td class="num">~1</td></tr>
+  <tr><td>S3, CloudWatch Logs</td><td>ไฟล์และ log ไม่กี่ GB</td><td class="num">~1</td></tr>
+  <tr><td>Cognito, S3 gateway endpoint, Vercel Hobby</td><td>ฟรีในระดับการใช้งานนี้</td><td class="num">0</td></tr>
+  <tr><td><b>รวมโดยประมาณ</b></td><td></td><td class="num"><b>~35–40</b></td></tr>
+</table>
+<p><b>สิ่งที่อ่านได้จากตาราง:</b> ค่าใช้จ่ายคงที่ที่ใหญ่ที่สุดคือ interface endpoint ไม่ใช่ฐานข้อมูล ถ้าใช้ NAT Gateway แทนจะเสียราว 45 ดอลลาร์ต่อเดือนบวกค่าข้อมูล จึงแพงกว่า ถ้าต้องการลดต่อ ให้วาง endpoint ไว้ AZ เดียว (ประหยัดราวครึ่ง แลกกับการพึ่ง AZ เดียว) ช่วงรอบประเมินที่ใช้หนัก ค่า Aurora จะขึ้นตาม ACU ที่ใช้จริง และเพดาน 4 ACU จำกัดค่าสูงสุดไว้</p>
+
+<h2>3.4 Backend</h2>
+<p>แบ่งชั้น controller → service → DAO (SQL ตรงใน <code>daos/sql/</code>) → model และ DTO แยก error ทุกตัวตอบเป็น <code>application/problem+json</code> ทุกการเพิ่ม แก้ ลบ ถูกบันทึกใน audit log (ใคร บทบาท request และค่าที่เปลี่ยน) schema มี migration 18 ไฟล์ บันทึกไฟล์ที่รันแล้วในตาราง <code>schema_migration</code> และไม่แก้ไฟล์ที่รันไปแล้ว</p>
+</section>
+
+<!-- ============ 4 ============ -->
+<section class="chapter">
+<h1>4. การพัฒนาตามเวอร์ชัน</h1>
+
+<h2>4.1 V1 – Faculty Profile / Public Output</h2>
+<p>เว็บอ่านอย่างเดียวไม่ต้อง login แหล่งข้อมูลจริงคือเว็บของสาขา (cs.sci.tu.ac.th) ซึ่งไม่มีไฟล์ข้อมูลกลาง ทีมจึงเก็บ snapshot เป็น JSON แล้วแปลงเป็นข้อมูลสำหรับแสดงผลอย่างควบคุมได้ ได้อาจารย์ 22 คน ผลงานคัดเลือก 7 รายการ ผลตรวจ 12 คำเตือน 0 ข้อผิดพลาด ชั้นแสดงผลใช้ API Gateway + Lambda อ่าน S3 ข้อมูลชุดนี้เป็นข้อมูลตั้งต้นของทุกเวอร์ชันถัดมา</p>
+
+<h2>4.2 V2 – Faculty Output Repository</h2>
+<p>ย้ายมาใช้ฐานข้อมูลกลางที่แก้ไขได้ผ่าน FastAPI: โปรไฟล์ ประวัติการศึกษา ความสนใจ ความเชี่ยวชาญ ผลงานตีพิมพ์ รูป CV และภาระงานประจำภาค (ใบรายงาน รายการ หลักฐาน การประเมิน) รองรับหลายปีการศึกษา ค้นหาและกรองได้ และมีหน้า back-office <code>/manage</code> นำเข้าอาจารย์จาก V1 ด้วยสคริปต์ที่จับคู่ด้วยอีเมล จึงรันซ้ำได้โดยไม่สร้างข้อมูลซ้ำ</p>
+
+<h2>4.3 V3 – Secure Faculty Workspace</h2>
+<ul>
+  <li><b>Login:</b> Cognito backend ตรวจ ID token (RS256/JWKS) แล้วผูกผู้ใช้กับ record อาจารย์ด้วยอีเมลที่ยืนยันแล้วในครั้งแรก</li>
+  <li><b>สิทธิ์:</b> ตาราง route ตรวจทุก request ก่อนถึง controller (มี test ที่ล้มถ้ามี route ไม่อยู่ในตาราง) ส่วนสิทธิ์ที่ขึ้นกับข้อมูล เช่น เจ้าของใบ สาขาของใบ ผู้ตรวจที่ได้รับมอบหมาย ตรวจใน service</li>
+  <li><b>ตำแหน่ง:</b> หัวหน้าสาขาและกรรมการสาขามาจากตำแหน่งในระบบ ไม่ใช่กลุ่มใน Cognito จึงเปลี่ยนตามวาระได้ทันทีโดยไม่ต้อง login ใหม่</li>
+  <li><b>ตรวจรับรอง:</b> ผู้ตรวจรับรองผลงานและหลักฐานของคนอื่นได้ แต่ของตัวเองไม่ได้</li>
+  <li><b>หน้าเว็บ:</b> แสดงเฉพาะปุ่มที่ผู้ใช้มีสิทธิ์ ส่วนการตรวจสิทธิ์จริงอยู่ที่ backend ทุกครั้ง</li>
+</ul>
+
+<h2>4.4 V4 – Department Reporting &amp; Aggregation</h2>
+<ul>
+  <li><b>ภาพรวมสาขา (หัวหน้าสาขา):</b> ทีละรอบ คะแนนรายคนแยกหมวด แถวรวมทั้งสาขา ยอดรวมรายปีทุกปี (ปีที่ไม่มีใบแสดงเป็น 0 ไม่หายไป) และดาวน์โหลด Excel</li>
+  <li><b>รายงานสาขา:</b> เลือกช่วงปี กรองหมวดและรายคน ยอดรวมรายปี และรายชื่อคนที่ยังไม่มีข้อมูลแยกตามปี ส่งออก Excel และ CSV</li>
+  <li><b>เจ้าหน้าที่:</b> กรอกรายการแทนอาจารย์ได้ รายการติดสถานะ "รอยืนยัน" จนเจ้าของยืนยัน</li>
+  <li><b>มอบหมายผู้ตรวจ:</b> หัวหน้าสาขามอบหมายผู้ตรวจรายคน ผูกกับรอบประเมิน และหมดผลเมื่อรอบปิด</li>
+  <li><b>ความถูกต้องของยอด:</b> คะแนนทุกตัวเป็นคะแนนหลังตัดเพดาน ยอดของปีคือผลรวมของแถวรายคนบนหน้าเดียวกัน ไฟล์ Excel ใช้สูตร SUMIF/COUNTIF อ้างชีตรายคน ผู้ตรวจย้อนดูได้ว่าแต่ละยอดมาจากแถวไหน ตรวจด้วยการคำนวณใหม่ใน LibreOffice แล้วไม่มี error และค่าตรงกับหน้าเว็บ</li>
+</ul>
+
+<h2>4.5 V5 – Automation</h2>
+<table>
+  <tr><th style="width:38%">ส่วน</th><th>สร้างด้วย</th></tr>
+  <tr><td>VPC, subnet, route table</td><td><code>infra/v2/network.yaml</code> (CloudFormation)</td></tr>
+  <tr><td>Aurora, S3, IAM, log groups</td><td><code>infra/v2/aws-foundation.yaml</code></td></tr>
+  <tr><td>Cognito user pool และกลุ่ม</td><td><code>infra/v2/cognito.yaml</code></td></tr>
+  <tr><td>Lambda, API Gateway, VPC endpoints</td><td><code>infra/v2/backend-api.yaml</code></td></tr>
+  <tr><td>Role สำหรับ GitHub Actions (OIDC ไม่เก็บ key)</td><td><code>infra/v2/github-deploy-role.yaml</code></td></tr>
+  <tr><td>Schema และ master data</td><td><code>apply_migrations --seeds</code> รันเฉพาะไฟล์ใหม่</td></tr>
+  <tr><td>ลำดับ deploy ทั้งหมด</td><td><code>scripts/deploy-all.sh</code>: preflight → network → foundation → migrations → cognito → backend → data → smoke → frontend</td></tr>
+  <tr><td>ตรวจทุก PR / deploy จาก GitHub</td><td><code>ci.yml</code> (backend, frontend, cfn-lint) และ <code>deploy.yml</code> (กดรันเองบน main)</td></tr>
+</table>
+<p><b>หลักฐาน:</b> deploy ลงบัญชี AWS ใหม่ที่ว่างเปล่าด้วยคำสั่งเดียว สร้างครบ 4 stack รัน migration 001–018 และ seed โหลดอาจารย์ 22 คน เกณฑ์ 2567-r1 และรอบประเมิน 3 รอบ smoke test ผ่าน 12 ข้อ รันซ้ำแล้วไม่สร้างข้อมูลซ้ำ ระหว่างนั้นสคริปต์ตรวจพบปัญหาที่ทำมือจะพลาดได้ เช่น Aurora 16.6 ไม่มีให้สร้างแล้วใน region และ Lambda ต้องอยู่ใน VPC จึงต่อ Aurora ส่วนตัวได้ ทั้งสองข้อแก้ไว้ในสคริปต์แล้ว</p>
+<p><b>ยังทำมือ:</b> สร้าง project บน Vercel และตั้งตัวแปรของ frontend (ทำครั้งเดียว), สร้างบัญชีผู้ใช้จริง, และตั้ง environment ใน GitHub</p>
+</section>
+
+<section class="chapter">
+<h2 style="margin-top:0">4.6 V6 – Performance &amp; Cost</h2>
+<p><b>Critical path:</b> รายงานสาขา <code>GET /departments/{id}/report</code> เป็น read ที่หนักที่สุด เพราะรวมทุกอาจารย์ทุกปีในคำขอเดียว ทดสอบด้วยข้อมูลอาจารย์ 400 คน และ Locust ที่อ่านต่อเขียนประมาณ 80:20</p>
+<p><b>Bottleneck ที่พบและแก้:</b> (1) สร้าง object อาจารย์เต็มแถว (15 คอลัมน์) ซ้ำทุกแถวของรายงานทั้งที่ใช้ 2 คอลัมน์ (2) รายการ "ยังไม่มีข้อมูล" ยิง query ปีละครั้ง แก้โดยเลือกเฉพาะคอลัมน์ที่ใช้และรวมเป็น query เดียว ไม่เพิ่ม resource ไม่เปลี่ยน API และผลลัพธ์ก่อนกับหลังแก้ตรงกันทุกแถว</p>
+<table>
+  <tr><th>ก่อน–หลัง (PostgreSQL ในเครื่อง, 30 ผู้ใช้)</th><th class="num">ก่อน</th><th class="num">หลัง</th></tr>
+  <tr><td>SQL ต่อ request ของรายงาน</td><td class="num">14</td><td class="num">10</td></tr>
+  <tr><td>รายงาน request เดี่ยว (median)</td><td class="num">198 ms</td><td class="num">134 ms</td></tr>
+  <tr><td>รายงานภายใต้โหลด median / p95</td><td class="num">1,800 / 2,800 ms</td><td class="num">440 / 1,100 ms</td></tr>
+  <tr><td>throughput รวม</td><td class="num">13.6 req/s</td><td class="num">19.1 req/s</td></tr>
+</table>
+<table>
+  <tr><th>วัดบน AWS จริง (ap-southeast-1, ข้อมูล 3 ปี)</th><th class="num">ผู้ใช้</th><th class="num">รายงาน p50 / p95</th><th class="num">ล้มเหลว</th></tr>
+  <tr><td>Aurora สูงสุด 2 ACU, Lambda อุ่นแล้ว</td><td class="num">30</td><td class="num">2,600 / 4,300 ms</td><td class="num">33% (503)</td></tr>
+  <tr><td>Aurora สูงสุด 2 ACU</td><td class="num">10</td><td class="num">1,200 / 1,700 ms</td><td class="num">0</td></tr>
+  <tr><td>Aurora สูงสุด 4 ACU</td><td class="num">10</td><td class="num">870 / 1,300 ms</td><td class="num">0</td></tr>
+</table>
+<p><b>สิ่งที่พบบน cloud:</b></p>
+<ul>
+  <li><b>โควตา Lambda:</b> บัญชีใหม่รันพร้อมกันได้ 10 ตัว ที่ 30 ผู้ใช้ทุกคำขอที่ล้มเป็น 503 จาก throttle (ตรงกับ CloudWatch) แก้ด้วยการขอเพิ่มโควตาซึ่งไม่มีค่าใช้จ่าย</li>
+  <li><b>Cold start:</b> init ราว 5.8 วินาที</li>
+  <li><b>Aurora:</b> ที่ 2 ACU CPU ถึง 100% แม้มี 10 ผู้ใช้ การเพิ่มเพดานเป็น 4 ACU ลด p50 ของรายงานราว 28%</li>
+</ul>
+<p>ตัวเลขบน cloud รวมเวลาเดินทางจากไทยไป Singapore ราว 120 ms และวัดรอบละครั้ง</p>
+<p><b>ต้นทุน:</b></p>
+<ul>
+  <li><b>Lambda:</b> คิดตาม GB-วินาที เวลาต่อ request ของรายงานที่ลดราว 32% ลดค่าใช้จ่ายส่วนนี้ตามกัน</li>
+  <li><b>Aurora:</b> คิดตาม ACU-ชั่วโมง การเพิ่มเพดานเสียเพิ่มเฉพาะช่วงที่มีโหลด ตอนว่าง cluster หยุดเหลือ 0 ACU</li>
+  <li><b>เครือข่าย:</b> การไม่ใช้ NAT Gateway ตัดค่าใช้จ่ายคงที่ที่ใหญ่ที่สุดของเครือข่ายออก</li>
+</ul>
+<p class="small muted">ตัวเลขดิบ: <code>evidence/v6/</code> รายละเอียด: <code>docs/v6-performance.md</code></p>
+
+<h2>4.7 V7 – Integrated System และการทบทวนสถาปัตยกรรม</h2>
+<p>ระบบรวมข้อมูลอาจารย์ ผลงาน ภาระงาน การตรวจรับรอง และรายงานไว้ในชุดเดียว ใบภาระงานที่อนุมัติแล้วส่งออกเป็นแบบฟอร์ม Excel ของคณะ ซึ่งเป็นร่าง Workload Sheet ส่วนรายงานสาขาเป็นฐานของรายงานประจำปี</p>
+<table style="break-inside: avoid">
+  <tr><th style="width:16%">ด้าน</th><th style="width:44%">สภาพปัจจุบัน</th><th>ข้อเสนอเมื่อใช้งานระดับสาขาจริง</th></tr>
+  <tr><td>Security</td><td>Cognito + ตรวจสิทธิ์สองชั้น, audit log ทุกการแก้ไข, Lambda และ DB อยู่ใน subnet ส่วนตัว, รหัสผ่าน DB อยู่ใน Secrets Manager, ไม่มี AWS key ใน repo (deploy จาก GitHub ใช้ OIDC), dev auth ปิดบน production และ smoke ตรวจว่าปิดจริง</td><td>เปิด MFA ใน Cognito สำหรับ admin, ตั้ง WAF/rate limit ที่ API Gateway, หมุนเวียน access key ของทีม</td></tr>
+  <tr><td>Availability</td><td>Lambda และ API Gateway กระจายหลาย AZ, Aurora มี writer 1 ตัวใน subnet group 2 AZ, backup 1 วัน</td><td>เพิ่ม reader ใน AZ ที่สอง และเก็บ backup 7 วัน (มีใน template แล้วเมื่อตั้ง Environment=prod)</td></tr>
+  <tr><td>Scalability</td><td>Lambda และ Aurora ขยายตามโหลด ข้อจำกัดคือโควตา Lambda 10 และรายงานที่ส่งกลับสูงสุด 5,000 แถว</td><td>ขอเพิ่มโควตา, สรุปยอดฝั่ง DB แทนการส่งแถวรายละเอียด, รวมหลายรอบเป็น endpoint เดียว</td></tr>
+  <tr><td>Performance</td><td>endpoint ทั่วไป p50 ราว 75–120 ms รวม network, รายงาน 0.9–1.2 วินาทีที่ 10 ผู้ใช้</td><td>ลด cold start (SnapStart หรือลด import), ตั้ง MinCapacity &gt; 0 ช่วงรอบประเมิน</td></tr>
+  <tr><td>Cost</td><td>จ่ายตามการใช้เกือบทั้งหมด, Aurora หยุดเองเมื่อว่าง, ไม่มี NAT</td><td>ตั้ง AWS Budgets แจ้งเตือน และติด tag Project/Environment ที่มีอยู่แล้วเพื่อแยกค่าใช้จ่าย</td></tr>
+  <tr><td>Architecture</td><td>เหมาะกับหนึ่งสาขา ผู้ใช้หลักสิบถึงร้อย ใช้หนักเป็นช่วงรอบประเมิน</td><td>หลายสาขา: ข้อมูลรองรับ department อยู่แล้ว ต้องเพิ่มการตรวจสิทธิ์ข้ามสาขาและหน้าระดับคณะ</td></tr>
+</table>
+</section>
+
+<!-- ============ 5-6 ============ -->
+<section class="chapter">
+<h1>5. การทดสอบ</h1>
+<ul>
+  <li><b>Backend:</b> unit และ permission test 1,828 ข้อผ่าน (ข้าม 17 ข้อที่ต้องใช้ฐานข้อมูลจริง ซึ่งรันแยกด้วย <code>TEST_DATABASE_URL</code>)</li>
+  <li><b>ตาราง route:</b> มี test บังคับว่าทุก endpoint ต้องมีกฎสิทธิ์</li>
+  <li><b>CI ทุก PR:</b> backend (pytest, ruff), frontend (lint, build) และ infrastructure (cfn-lint) งานทั้งหมดผ่าน PR ที่ merge แล้วราว 196 รายการ</li>
+  <li><b>Smoke test หลัง deploy:</b> health, ฐานข้อมูลต่อได้, หน้าสาธารณะ, คนที่ไม่ login ได้ 401, และ dev auth เปิดหรือปิดตรงกับที่สั่ง</li>
+  <li><b>ทดสอบบนเว็บ production ด้วย browser อัตโนมัติ:</b> login ผ่าน Cognito ทั้งบัญชี admin และหัวหน้าสาขา แล้วเปิดหน้าภาพรวม รายชื่ออาจารย์ และภาพรวมสาขา ไม่พบ error</li>
+</ul>
+
+<h2>5.1 Test Scenario</h2>
+<table>
+  <tr><th style="width:15%">กรณี</th><th style="width:45%">ขั้นตอนในระบบ</th><th>สิ่งที่ตรวจ</th></tr>
+  <tr><td>TC1 อาจารย์</td><td>"สรุปภาระงานของฉัน" เลือกช่วงปีและหมวด แล้วเปิดใบของแต่ละรอบ ผลงานตีพิมพ์ดูที่ "ผลงานตีพิมพ์ของฉัน"</td><td>เห็นทุกรอบที่มีใบ คะแนนแต่ละรอบตรงกับยอดในใบ เทียบเกณฑ์ขั้นต่ำและรอบก่อนได้</td></tr>
+  <tr><td>TC2 เจ้าหน้าที่ → หัวหน้าสาขา</td><td>เจ้าหน้าที่เลือกปีใน "ใบภาระงานอาจารย์" กรองคนที่ยังไม่มีใบ ตรวจคะแนนรายหมวดและแถวรวม แล้ว export หัวหน้าสาขาดู "ภาพรวมสาขา" และ "รายงานสาขา"</td><td>ยอดรวมรายปีเท่ากับแถว "รวมทั้งสาขา" ของตารางรายคน รายชื่อคนที่ขาดครบ และยอดใน Excel ตรงกับหน้าเว็บ</td></tr>
+</table>
+<p class="small muted">ซ้อมกับข้อมูลสาธิตแล้ว ยังไม่ได้ให้ผู้ใช้จริงที่โจทย์แนะนำทดลองใช้</p>
+
+<h1 style="margin-top:14pt">6. ข้อจำกัดและงานต่อ</h1>
+<ul>
+  <li><b>ผู้ใช้จริง:</b> ยังไม่ได้ทดสอบ TC1/TC2 กับผู้ใช้จริง</li>
+  <li><b>รายงานสาขา:</b> ส่งแถวได้สูงสุด 5,000 แถวโดยไม่มีสัญญาณบอกผู้ใช้ ถ้าสาขาใหญ่ขึ้นควรสรุปยอดฝั่งฐานข้อมูล</li>
+  <li><b>ข้อมูลสาธิต:</b> หน่วยกิตสอนในแบบฟอร์ม Excel ของคณะคิดเป็น 2 แต่ในระบบคิดเป็น 6 ต้องตรวจกติกาการแปลงก่อนใช้จริง</li>
+  <li><b>FR10:</b> ยังเป็นการนำเข้าและส่งออกไฟล์ ถ้าคณะมีระบบทะเบียนที่เปิด API ควรเชื่อมรายวิชาที่สอนโดยตรง</li>
+  <li><b>บน cloud:</b> ขอเพิ่มโควตา Lambda, ลด cold start และเปิด MFA สำหรับ admin ก่อนใช้งานจริง</li>
+</ul>
+</section>
+
+<section class="chapter">
+<h1>ภาคผนวก: ภาพหน้าจอระบบที่ deploy แล้ว</h1>
+<figure><img src="shot-public.png"><figcaption>ก.1 หน้าคณาจารย์สาธารณะ (FR1) ไม่ต้อง login แสดง 22 ท่าน ข้อมูลจาก backend บน AWS รูปเก็บใน S3 และเปิดผ่าน presigned URL</figcaption></figure>
+<figure><img src="shot-overview.png"><figcaption>ก.2 ภาพรวมสาขาของหัวหน้าสาขา (FR8) คะแนนรายคนแยกหมวด เทียบเกณฑ์ขั้นต่ำ และส่วนที่ถูกตัดเพดาน</figcaption></figure>
+<figure><img src="shot-admin.png"><figcaption>ก.3 หน้าภาพรวมหลัง login ผ่าน Cognito ด้วยบัญชีผู้ดูแลระบบ เมนูแสดงตามบทบาท</figcaption></figure>
+</section>
+
+
+<section class="chapter">
+<h1>ภาคผนวก ข: Evidence Index</h1>
+<p class="small muted">หลักฐานของแต่ละ requirement อ้างเป็นชื่อไฟล์ใน repository, หมายเลข PR และผลที่วัดหรือตรวจได้จริง เพื่อให้ตรวจสอบได้จากเอกสารฉบับนี้ฉบับเดียว</p>
+<table style="font-size:9.2pt">
+  <tr><th style="width:7%">ID</th><th style="width:25%">สิ่งที่อ้าง</th><th>หลักฐาน</th></tr>
+  <tr><td><b>FR1</b></td><td>ผู้ใช้ทั่วไปดูโปรไฟล์และผลงานที่เผยแพร่ได้ ไม่ต้อง login</td><td>หน้า /faculties แสดง 22 ท่าน (ภาพ ก.1) · <code>public_faculty_service.py</code> คืนเฉพาะอาจารย์ที่ active และมีสาขา ไม่คืนอีเมลหรือเบอร์โทร · test <code>test_a_lecturer_record_without_a_department_is_not_public</code> · PR #425, #234 · ตรวจบน production: บัญชี admin ได้ 404 จากหน้าสาธารณะ</td></tr>
+  <tr><td><b>FR2</b></td><td>เก็บข้อมูลหลายประเภท หลายปี</td><td><code>database/migrations/</code> 001–018 (ใบภาระงานต่อรอบ, รายการตามหมวดเกณฑ์, ผลงานตีพิมพ์, รายวิชาที่สอน, หลักฐาน) · seed มีรอบประเมิน 3 รอบ · PR #110, #165, #357</td></tr>
+  <tr><td><b>FR3</b></td><td>อาจารย์เพิ่ม แก้ ติดตามข้อมูลตัวเอง</td><td>หน้า "ใบภาระงาน" และ "สรุปภาระงานของฉัน" เทียบเกณฑ์ขั้นต่ำ เพดาน และรอบก่อน · ใบของรอบที่ปิดแล้วดูได้อย่างเดียว · PR #378, #348</td></tr>
+  <tr><td><b>FR4</b></td><td>เก็บหลักฐานประกอบ</td><td><code>lecturer_file_service.py</code>: presign → อัปโหลดตรงเข้า S3 → complete ตรวจชนิดและขนาดไฟล์ · PR #228, #241 · ตรวจจริง: อัปโหลดรูปอาจารย์ 22 รูปผ่านขั้นตอนนี้ และลิงก์ทั้ง 22 เปิดได้ (PR #427)</td></tr>
+  <tr><td><b>FR5</b></td><td>login และสิทธิ์ตามบทบาท</td><td><code>app/core/cognito.py</code> ตรวจ ID token · <code>ROUTE_RULES</code> ใน <code>app/v3/permissions.py</code> และ test ที่ล้มถ้ามี route ไม่มีกฎ · PR #244–#249, #251, #254, #409 · ตรวจบน production: login ผ่าน Cognito ได้ทั้ง admin, หัวหน้าสาขา, เจ้าหน้าที่ · ไม่ login ได้ 401 · dev header ได้ 401</td></tr>
+  <tr><td><b>FR6</b></td><td>ตรวจ รับรอง ส่งกลับแก้ไข</td><td>สถานะ pending / verified / rejected พร้อมเหตุผล · ผู้ตรวจรับรองได้เฉพาะคนที่ได้รับมอบหมายในรอบที่เปิด และรับรองของตัวเองไม่ได้ · PR #252, #332, #336, #342, #344</td></tr>
+  <tr><td><b>FR7</b></td><td>สรุปตามปี ประเภทงาน เงื่อนไข</td><td>สรุปรายคนกรองช่วงปี หมวด สถานะ · <code>GET /departments/{id}/report</code> · PR #269, #378</td></tr>
+  <tr><td><b>FR8</b></td><td>ข้อมูลรวมระดับสาขา ค้นหา กรอง เปรียบเทียบ</td><td>ภาพรวมสาขาของหัวหน้าสาขา (ภาพ ก.2) และรายงานสาขาแบบช่วงปี รายชื่อคนที่ยังไม่มีข้อมูลแยกตามปี · PR #407, #411, #414</td></tr>
+  <tr><td><b>FR9</b></td><td>ร่าง Workload Sheet และรายงาน export ได้</td><td>ใบภาระงานส่งออกเป็นแบบฟอร์ม Excel ของคณะและ PDF (PR #405) · รายงานสาขาเป็น Excel ที่ยอดรวมเป็นสูตร SUMIF/COUNTIF (PR #414) และ CSV (PR #275) · คำนวณใหม่ใน LibreOffice: 0 error ค่าตรงกับหน้าเว็บ</td></tr>
+  <tr><td><b>FR10</b></td><td>รับหรือแลกเปลี่ยนข้อมูลจากระบบอื่น</td><td>นำเข้าอาจารย์จาก V1 snapshot ผ่าน API จับคู่ด้วยอีเมล รันซ้ำได้ (PR #234) · นำเข้าและส่งออก CSV ของรายวิชาที่สอนและรายการในใบ ตรวจทีละแถวก่อนบันทึก และปฏิเสธไฟล์ของอาจารย์คนอื่น (PR #394, #398) · นำเข้ารูปจาก V1 (PR #427) · ยังไม่เชื่อมระบบทะเบียนโดยตรง</td></tr>
+  <tr><td><b>V1</b></td><td>Public output ไม่ต้อง login</td><td><code>docs/v1/V1_Final_Documentation_Architecture_Decisions_Demo_Evidence.md</code> · <code>evidence/data/RUN_RESULT.txt</code>: 22 คน, 12 คำเตือน, 0 ข้อผิดพลาด</td></tr>
+  <tr><td><b>V2</b></td><td>ฐานข้อมูลกลางที่จัดการได้</td><td>ย้ายข้อมูล V1 เข้า Aurora (PR #110), master data API (PR #86), นำเข้าอาจารย์ (PR #234) · เอกสาร <code>docs/v2/</code></td></tr>
+  <tr><td><b>V3</b></td><td>login หลายบทบาท และการตรวจรับรอง</td><td>Cognito และการตรวจสิทธิ์ (PR #244–#256) · audit log (PR #253) · บทบาท executive จากตำแหน่งหัวหน้าสาขา (PR #314) · เจ้าหน้าที่เป็นบัญชีแยก (PR #409)</td></tr>
+  <tr><td><b>V4</b></td><td>รวมและสรุประดับสาขาอย่างถูกต้อง</td><td>PR #267, #269, #275, #298, #407, #414 · ซ้อม TC1/TC2 กับข้อมูลสาธิต (PR #235, #243) · ยอดรวมรายปีเท่ากับแถวรวมของตารางรายคน</td></tr>
+  <tr><td><b>V5</b></td><td>สร้างและ deploy ซ้ำได้ด้วย IaC</td><td><code>infra/v2/*.yaml</code>, <code>scripts/deploy-all.sh</code>, <code>.github/workflows/ci.yml</code> และ <code>deploy.yml</code> (PR #322, #417) · ผลบนบัญชี AWS ใหม่: 4 stack, migration 001–018, seed อาจารย์ 22 คน, smoke test ผ่าน · รันซ้ำแล้วไม่สร้างข้อมูลซ้ำ</td></tr>
+  <tr><td><b>V6</b></td><td>วัด หา bottleneck ปรับปรุง ก่อน–หลัง และต้นทุน</td><td>PR #321: SQL ต่อ request 14 → 10, p95 ภายใต้โหลด 2,800 → 1,100 ms, throughput 13.6 → 19.1 req/s · PR #420: วัดบน AWS, ผลดิบ <code>evidence/v6/locust-*_stats.csv</code> · รายละเอียด <code>docs/v6-performance.md</code> (สรุปในหัวข้อ 4.6)</td></tr>
+  <tr><td><b>V7</b></td><td>ระบบรวมและการทบทวนสถาปัตยกรรม</td><td>รูปที่ 1, เหตุผลรายบริการ (3.1), trade-off (3.2), ค่าใช้จ่าย (3.3), การทบทวน 6 ด้าน (4.7)</td></tr>
+  <tr><td><b>Test</b></td><td>คุณภาพโค้ด</td><td>backend: pytest 1,829 ผ่าน, ข้าม 17 ข้อที่ต้องใช้ฐานข้อมูลจริง · ruff ผ่าน · CI ทุก PR: backend, frontend (lint, build), infrastructure (cfn-lint)</td></tr>
+</table>
+</section>
+</body>
+</html>

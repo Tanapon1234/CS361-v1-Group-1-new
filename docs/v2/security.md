@@ -37,16 +37,16 @@ Runtime roles must not use:
 
 ## Network Boundary
 
-- Standard CloudFormation mode places Aurora in the selected VPC/subnets and creates a DB security group with no inbound public access.
-- The deployed dev/free-plan `external-express` cluster reports `VPCNetworkingEnabled=false` and `InternetAccessGatewayEnabled=true`; this is a documented AWS account-plan limitation, not the intended production network model.
-- Backend access should still use RDS Data API and Secrets Manager, not direct browser/database access.
-- Browser/frontend must not call Aurora, Secrets Manager, or S3 private resources directly.
+Current deployment (V5, `infra/v2/network.yaml`):
 
-Production/security follow-up:
+- The system has its own VPC (10.61.0.0/16) with two private subnets in two AZs. There is no internet gateway and no NAT gateway.
+- The backend Lambda runs in those subnets and connects to Aurora directly (PostgreSQL, TLS). The DB security group only accepts the Lambda's security group.
+- Lambda reaches Secrets Manager through an interface endpoint and S3 through a gateway endpoint. It does not need the internet: Cognito tokens are checked with JWKS keys given at deploy time.
+- The only way in from outside is API Gateway.
+- The RDS Data API is used from outside the VPC only for migrations, seeds and load tests, with IAM credentials.
+- The browser never calls Aurora or Secrets Manager. It reaches S3 only through short-lived presigned URLs (15 minutes) for one object each. Presigned URLs use the regional endpoint (`s3.<region>.amazonaws.com`).
 
-- Use a standard AWS account plan that allows CloudFormation-managed Aurora creation.
-- Redeploy in `cloudformation` mode with private subnet placement and DB security group control.
-- Treat the current Express deployment as dev/demo evidence only.
+History: the first V2 deployment used an `external-express` Aurora cluster (`VPCNetworkingEnabled=false`) because of an account-plan limit. That cluster was dev/demo only and is no longer used.
 
 ---
 

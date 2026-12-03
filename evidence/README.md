@@ -1,3 +1,5 @@
+> หลักฐานของทั้งโปรเจกต์ (FR1–FR10, V1–V7) อยู่ที่ [docs/evidence-index.md](../docs/evidence-index.md) ไฟล์นี้เก็บหลักฐานของ V1 (issue #29) ตามเดิม
+
 # V1 Demo Evidence Package
 
 Use this folder for Issue #29 close-out evidence. It's the evidence index referenced by

@@ -60,14 +60,15 @@ psql -d cs361v2 -f ../database/migrations/007_entry_publication.sql
 uv run python -m scripts.apply_migrations --database-url postgresql://postgres@localhost/cs361v2
 
 # Aurora (อยู่ใน private subnet จึงยิงผ่าน RDS Data API ต้องมี AWS credentials)
-# 001_base รันไปแล้วตอนย้ายข้อมูล V1 จึง baseline ไว้ ไม่รันซ้ำ
+# ฐานข้อมูลใหม่: รัน 001-018 แล้วต่อด้วย seed (deploy-all.sh ขั้น migrations ทำให้เอง)
 uv run python -m scripts.apply_migrations --cluster-arn <DBClusterArn> --secret-arn <DBSecretArn> \
-    --database cs361v2 --baseline 001_base --dry-run      # ดูก่อนว่าจะรันอะไร
+    --database cs361v2 --seeds --dry-run      # ดูก่อนว่าจะรันอะไร
 uv run python -m scripts.apply_migrations --cluster-arn <DBClusterArn> --secret-arn <DBSecretArn> \
-    --database cs361v2 --baseline 001_base
+    --database cs361v2 --seeds
+# ฐานข้อมูลเก่าที่รัน 001_base ไว้ก่อนมี schema_migration ให้เพิ่ม --baseline 001_base
 ```
 
-ค่า ARN ดูจาก output ของ stack `cs361-v2-aws-foundation-dev` (ดู `docs/v2/deployment-env.md`) ตาราง 001 กับ 002-004 อยู่ร่วมกันได้ ไม่มีชื่อซ้ำ
+ค่า ARN ดูจาก output ของ stack `cs361-v2-aws-foundation-dev` (ดู `docs/v2/deployment-env.md`) ถ้า Aurora หยุดอยู่ (0 ACU) สคริปต์จะรอให้ตื่นแล้วลองใหม่เอง
 
 | ตาราง | Primary key | หมายเหตุ |
 |---|---|---|
@@ -349,8 +350,9 @@ Transaction: `get_session` เปิด transaction 1 ครั้งต่อ r
 
 ## เรื่องที่ยังค้างอยู่
 
-1. **ยังไม่มี authentication**: endpoint ที่แก้ข้อมูล (POST/PATCH/PUT/DELETE) ควรจำกัดให้ admin ผ่าน Cognito JWT เพิ่มเป็น dependency ระดับ router ได้ ฝั่ง workload ให้เปลี่ยน `get_current_lecturer_id` ไปอ่าน JWT แล้วเติมจุด `TODO(auth)`
-2. **การต่อ database**: โครงนี้ต่อ PostgreSQL ตรงผ่าน psycopg ขณะที่ V2 Lambda เดิม (ลบออกไปแล้ว) ใช้ RDS Data API ถ้าจะใช้ Data API ให้เขียน DAO implementation ชุดใหม่แล้วเปลี่ยนใน `app/v2/dependencies.py` ได้เลย โดยไม่ต้องแก้ service
-3. **DAO integration test** มีแล้วสำหรับ workload และ lecturer profile (`tests/v2/integration/`) ยังขาด research interest และ publication profile
-4. **Migration 002-004 ยังไม่ได้รันบน Aurora** ต้องให้คนที่ดูแล database รันเอง
-5. **Workload ที่ยังไม่ได้ทำ**: PDF ของใบ, `/course-offerings` (ทะเบียน), job ลบหลักฐานที่ค้าง `pending` เกิน 24 ชม., `receiver` ยังไม่มีตำแหน่งใน schema (ตอนนี้ใครก็เซ็นเป็น receiver ได้)
+งานใหม่ทำใน `app/v3` เท่านั้น `app/v2` คงไว้ตามเดิม (frozen) โครงไฟล์ด้านบนอธิบายด้วย `app/v2` แต่ `app/v3` แบ่งแบบเดียวกัน
+
+1. **รายงานสาขาส่งแถวได้สูงสุด 5,000 แถว** โดยไม่มีสัญญาณบอกผู้ใช้ ถ้าสาขาใหญ่ขึ้นควรสรุปยอดฝั่ง database แทน (`docs/v6-performance.md`)
+2. **cold start ของ Lambda ราว 6 วินาที** ควรลด import ตอนเริ่ม หรือใช้ SnapStart
+3. **job ลบหลักฐานที่ค้าง `pending`** (อัปโหลดแล้วไม่กด complete) ยังไม่มี
+4. **ยังไม่เชื่อมระบบทะเบียน** รายวิชาที่สอนเข้ามาทาง CSV
