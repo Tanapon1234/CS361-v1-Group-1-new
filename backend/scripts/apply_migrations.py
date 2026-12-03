@@ -12,6 +12,9 @@ Any PostgreSQL you can reach directly:
 
     uv run python -m scripts.apply_migrations --database-url postgresql://postgres@localhost/cs361v2
 
+`--seeds` also applies database/seeds/*.sql after the migrations (master data a new database
+needs), recorded as `seed/<name>` so each runs once like a migration.
+
 Applied files are recorded in `schema_migration`. `--baseline NAME...` records files as
 applied without running them (for a database that already has them). `--dry-run` only
 lists what would run. The Data API takes one statement per call, so each file is split on
@@ -21,11 +24,14 @@ because the script wraps every file in its own transaction.
 
 import argparse
 import re
+import time
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Protocol
 
 MIGRATIONS = Path(__file__).resolve().parents[2] / "database" / "migrations"
+SEEDS = Path(__file__).resolve().parents[2] / "database" / "seeds"
+SEED_PREFIX = "seed/"
 
 TRACKING_TABLE = """
 CREATE TABLE IF NOT EXISTS schema_migration (
@@ -133,7 +139,20 @@ class DataApiRunner:
 
         self.client = boto3.client("rds-data", region_name=region)
         self.target = {"resourceArn": cluster_arn, "secretArn": secret_arn, "database": database}
+        self._wake()
         self._execute(TRACKING_TABLE)
+
+    def _wake(self, attempts: int = 20, delay: float = 10.0) -> None:
+        """Wait for an auto-paused Aurora cluster (MinCapacity 0): the first call wakes it."""
+        for attempt in range(attempts):
+            try:
+                self._execute("SELECT 1")
+                return
+            except self.client.exceptions.DatabaseResumingException:
+                if attempt == attempts - 1:
+                    raise
+                print("Aurora is resuming, waiting ...", flush=True)
+                time.sleep(delay)
 
     def applied(self) -> set[str]:
         result = self._execute("SELECT version FROM schema_migration")
@@ -178,6 +197,18 @@ def migration_files() -> Iterator[Path]:
     yield from sorted(MIGRATIONS.glob("*.sql"))
 
 
+def seed_files() -> Iterator[Path]:
+    yield from sorted(SEEDS.glob("*.sql"))
+
+
+def pending_files(applied: set[str], *, seeds: bool) -> list[tuple[str, Path]]:
+    """(version, file) still to run: migrations first, then seeds when asked, each in name order."""
+    files = [(path.stem, path) for path in migration_files()]
+    if seeds:
+        files += [(SEED_PREFIX + path.stem, path) for path in seed_files()]
+    return [(version, path) for version, path in files if version not in applied]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     target = parser.add_mutually_exclusive_group(required=True)
@@ -192,6 +223,11 @@ def main() -> None:
         default=[],
         metavar="NAME",
         help="Record these files (e.g. 001_base) as applied without running",
+    )
+    parser.add_argument(
+        "--seeds",
+        action="store_true",
+        help="Also apply database/seeds/*.sql (once each) after the migrations",
     )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
@@ -213,17 +249,17 @@ def main() -> None:
                 runner.mark(name)
             applied.add(name)
 
-    pending = [path for path in migration_files() if path.stem not in applied]
+    pending = pending_files(applied, seeds=args.seeds)
     if not pending:
         print("Nothing to apply")
-    for path in pending:
+    for version, path in pending:
         statements = split_statements(path.read_text(encoding="utf-8"))
         print(
-            f"apply     {path.stem} ({len(statements)} statements)"
+            f"apply     {version} ({len(statements)} statements)"
             + (" (dry run)" if args.dry_run else "")
         )
         if not args.dry_run:
-            runner.run_file(path.stem, statements)
+            runner.run_file(version, statements)
 
 
 if __name__ == "__main__":

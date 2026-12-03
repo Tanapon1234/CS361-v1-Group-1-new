@@ -18,9 +18,10 @@ The template also supports `AuroraProvisioningMode=external-express` for AWS acc
 
 | File | Purpose |
 |---|---|
+| `network.yaml` | The system's own VPC: two private subnets, one route table, no NAT (deploy-all.sh step `network`) |
 | `aws-foundation.yaml` | CloudFormation template for V2 AWS foundation |
 | `master-data-api.yaml` | CloudFormation template for Issue #64 API Gateway + Query Lambda master data API |
-| `parameters.dev.example.json` | Example parameter file; copy before filling real VPC/subnet values |
+| `parameters.dev.example.json` | Example parameter file; leave VpcId/PrivateSubnetIds empty to use network.yaml, or fill them for an existing VPC |
 
 ## Before Deploying
 

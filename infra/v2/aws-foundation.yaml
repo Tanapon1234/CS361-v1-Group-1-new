@@ -62,7 +62,7 @@ Parameters:
 
   DBEngineVersion:
     Type: String
-    Default: "16.6"
+    Default: "16.15"
     Description: Aurora PostgreSQL engine version. Confirm availability in ap-southeast-1 before deploying.
 
   MinCapacity:
