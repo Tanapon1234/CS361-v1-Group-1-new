@@ -5,6 +5,7 @@ import {
   Download,
   FileText,
   Hourglass,
+  FileSpreadsheet,
   Paperclip,
   Pencil,
   PencilLine,
@@ -252,6 +253,12 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
                 <Printer aria-hidden size={15} strokeWidth={1.75} />
                 Export PDF
               </Link>
+            )}
+            {checking ? null : (
+              <a href={`/manage/submissions/${id}/export?format=xlsx`} download className={secondaryButtonClass}>
+                <FileSpreadsheet aria-hidden size={15} strokeWidth={1.75} />
+                Export Excel
+              </a>
             )}
             {editable && form ? (
               <FormDialog
