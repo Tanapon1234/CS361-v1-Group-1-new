@@ -9,11 +9,11 @@
   },
   {
     "ParameterKey": "VpcId",
-    "ParameterValue": "vpc-xxxxxxxxxxxxxxxxx"
+    "ParameterValue": ""
   },
   {
     "ParameterKey": "PrivateSubnetIds",
-    "ParameterValue": "subnet-aaaaaaaaaaaaaaaaa,subnet-bbbbbbbbbbbbbbbbb"
+    "ParameterValue": ""
   },
   {
     "ParameterKey": "AuroraProvisioningMode",
@@ -41,7 +41,7 @@
   },
   {
     "ParameterKey": "DBEngineVersion",
-    "ParameterValue": "16.6"
+    "ParameterValue": "16.15"
   },
   {
     "ParameterKey": "MinCapacity",

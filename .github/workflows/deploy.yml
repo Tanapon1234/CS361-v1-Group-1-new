@@ -1,0 +1,94 @@
+# Manual deploy to AWS with scripts/deploy-all.sh (V5, #416). Run it from the Actions tab on main.
+# AWS access comes from the OIDC role in infra/v2/github-deploy-role.yaml; no AWS key is stored.
+#
+# Repository settings, environment "aws" (see docs/v5-automation.md):
+#   variables  AWS_DEPLOY_ROLE_ARN, FOUNDATION_PARAMS_JSON (the parameter file's JSON),
+#              optional AWS_REGION, EXPECTED_AWS_ACCOUNT, FRONTEND_ORIGIN, VERCEL_ORG_ID, VERCEL_PROJECT_ID
+#   secrets    optional COGNITO_USERS_CSV (email,group,password lines), VERCEL_TOKEN
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      skip:
+        description: Steps to skip, comma separated (network,foundation,migrations,cognito,backend,data,smoke,frontend)
+        required: false
+        default: ""
+      load_data:
+        description: Data to load through the API (needs dev auth on)
+        type: choice
+        options: [none, lecturers, demo]
+        default: none
+      dev_auth:
+        description: Let the API accept dev headers (only while loading data; turn it off after)
+        type: choice
+        options: ["false", "true"]
+        default: "false"
+      dry_run:
+        description: Only print the steps and missing inputs
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-aws
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: aws
+    timeout-minutes: 60
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
+      EXPECTED_AWS_ACCOUNT: ${{ vars.EXPECTED_AWS_ACCOUNT }}
+      FRONTEND_ORIGIN: ${{ vars.FRONTEND_ORIGIN }}
+      DEV_AUTH_HEADER_ENABLED: ${{ inputs.dev_auth }}
+      LOAD_DATA: ${{ inputs.load_data == 'none' && '' || inputs.load_data }}
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        if: env.VERCEL_TOKEN != ''
+        with:
+          node-version: 22
+
+      - name: Write the parameter files
+        env:
+          FOUNDATION_PARAMS_JSON: ${{ vars.FOUNDATION_PARAMS_JSON }}
+          COGNITO_USERS: ${{ secrets.COGNITO_USERS_CSV }}
+        run: |
+          FOUNDATION_PARAMS="${RUNNER_TEMP}/foundation-params.json"
+          echo "FOUNDATION_PARAMS=${FOUNDATION_PARAMS}" >> "${GITHUB_ENV}"
+          printf '%s' "${FOUNDATION_PARAMS_JSON}" > "${FOUNDATION_PARAMS}"
+          python3 -c 'import json, sys; json.load(open(sys.argv[1]))' "${FOUNDATION_PARAMS}"
+          if [[ -n "${COGNITO_USERS}" ]]; then
+            printf '%s\n' "${COGNITO_USERS}" > "${RUNNER_TEMP}/cognito-users.csv"
+            echo "COGNITO_USERS_CSV=${RUNNER_TEMP}/cognito-users.csv" >> "${GITHUB_ENV}"
+          fi
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        if: ${{ !inputs.dry_run }}
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Deploy
+        env:
+          SKIP: ${{ inputs.skip }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          args=()
+          [[ "${DRY_RUN}" == "true" ]] && args+=(--dry-run)
+          [[ -n "${SKIP}" ]] && args+=(--skip "${SKIP}")
+          scripts/deploy-all.sh "${args[@]}"

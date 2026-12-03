@@ -1,0 +1,104 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  CS361 V5 (#416): the role GitHub Actions assumes, through OIDC, to run scripts/deploy-all.sh
+  (.github/workflows/deploy.yml). No AWS access key is stored in GitHub. Only workflow runs of
+  this repository in the GitHub environment named below can assume it.
+
+Parameters:
+  GitHubRepository:
+    Type: String
+    Default: Tanapon1234/CS361-v1-Group-1-new
+    AllowedPattern: "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+    Description: owner/name of the repository whose workflows may deploy
+  GitHubEnvironment:
+    Type: String
+    Default: aws
+    Description: >-
+      GitHub environment the deploy job runs in. Give it required reviewers in GitHub to
+      make every deploy wait for an approval.
+  CreateOidcProvider:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "true"
+    Description: >-
+      false when the account already has the token.actions.githubusercontent.com provider
+      (an account can hold only one); its ARN is then derived from the account id.
+  RoleName:
+    Type: String
+    Default: cs361-github-deploy
+
+Conditions:
+  CreateProvider: !Equals [!Ref CreateOidcProvider, "true"]
+
+Resources:
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: CreateProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList:
+        - sts.amazonaws.com
+
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Ref RoleName
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If
+                - CreateProvider
+                - !Ref GitHubOidcProvider
+                - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub "repo:${GitHubRepository}:environment:${GitHubEnvironment}"
+      # Everything the stacks create (Aurora, S3, Lambda, API Gateway, Cognito, VPC endpoints,
+      # logs, CloudFormation, Data API) but not IAM ...
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/PowerUserAccess"
+      Policies:
+        # ... and IAM only for the roles the templates make: CS361V2*Role-<env> in the
+        # foundation, cs361-v2-backend-api-<env>-* (named after the stack) for the backend
+        - PolicyName: cs361-stack-roles
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - iam:GetRole
+                  - iam:CreateRole
+                  - iam:DeleteRole
+                  - iam:UpdateRole
+                  - iam:UpdateAssumeRolePolicy
+                  - iam:TagRole
+                  - iam:UntagRole
+                  - iam:PutRolePolicy
+                  - iam:GetRolePolicy
+                  - iam:DeleteRolePolicy
+                  - iam:AttachRolePolicy
+                  - iam:DetachRolePolicy
+                  - iam:ListRolePolicies
+                  - iam:ListAttachedRolePolicies
+                  - iam:PassRole
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/CS361V2*"
+                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cs361-v2-*"
+              - Effect: Allow
+                Action: iam:CreateServiceLinkedRole
+                Resource: "*"
+                Condition:
+                  StringLike:
+                    iam:AWSServiceName:
+                      - rds.amazonaws.com
+                      - ops.apigateway.amazonaws.com
+
+Outputs:
+  DeployRoleArn:
+    Description: Set as the GitHub variable AWS_DEPLOY_ROLE_ARN (environment aws)
+    Value: !GetAtt DeployRole.Arn
