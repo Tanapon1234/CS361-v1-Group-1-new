@@ -30,6 +30,7 @@ def make_lecturer(**values: object) -> Lecturer:
         "phone_extension": "1234",
         "email": "somchai@example.com",
         "is_active": True,
+        "department_id": 1,
     }
     return Lecturer(**{**base, **values})
 
@@ -101,3 +102,15 @@ def test_unknown_or_inactive_lecturer_is_not_found(
 
     with pytest.raises(NotFoundError):
         PublicFacultyService(**daos).get_faculty(uuid4())
+
+
+def test_a_lecturer_record_without_a_department_is_not_public(daos: dict[str, MagicMock]) -> None:
+    faculty = make_lecturer()
+    admin = make_lecturer(name_th="ผู้ดูแลระบบ", department_id=None)
+    daos["lecturer_dao"].find_page.return_value = ([faculty, admin], 2)
+    daos["lecturer_dao"].get_by_id.return_value = admin
+    service = PublicFacultyService(**daos)
+
+    assert [item.id for item in service.list_faculties().data] == [faculty.lecturer_id]
+    with pytest.raises(NotFoundError):
+        service.get_faculty(admin.lecturer_id)
