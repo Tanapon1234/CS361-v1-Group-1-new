@@ -9,6 +9,7 @@ import {
   Pencil,
   PencilLine,
   Plus,
+  Printer,
   Send,
   Trash2,
   Undo2,
@@ -245,6 +246,12 @@ export default async function SubmissionPage({ params }: { params: Promise<{ id:
                 <Download aria-hidden size={15} strokeWidth={1.75} />
                 Export
               </a>
+            )}
+            {checking ? null : (
+              <Link href={`/manage/submissions/${id}/print`} className={secondaryButtonClass}>
+                <Printer aria-hidden size={15} strokeWidth={1.75} />
+                Export PDF
+              </Link>
             )}
             {editable && form ? (
               <FormDialog

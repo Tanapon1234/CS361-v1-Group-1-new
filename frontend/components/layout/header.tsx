@@ -77,7 +77,7 @@ export function Header() {
   }, []);
 
   return (
-    <header className="sticky top-0 z-50 bg-surface shadow-sm">
+    <header className="sticky top-0 z-50 bg-surface shadow-sm print:hidden">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:h-20">
         {/* Department logo — replaces the old text-only department name */}
         <Link href="/faculties" className="flex shrink-0 items-center" aria-label="ไปหน้าคณาจารย์">

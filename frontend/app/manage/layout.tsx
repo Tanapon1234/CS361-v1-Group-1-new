@@ -41,7 +41,7 @@ async function CurrentUserBar() {
     .map((role) => ROLE_LABEL[role]);
 
   return (
-    <div className="border-b border-line bg-surface-alt">
+    <div className="border-b border-line bg-surface-alt print:hidden">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm sm:px-6">
         <p className="text-ink-muted">
           {problem ? (
@@ -104,8 +104,8 @@ export default async function ManageLayout({ children }: { children: ReactNode }
   return (
     <div>
       <CurrentUserBar />
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8 lg:py-10">
-        <aside className="mb-6 lg:mb-0 lg:border-r lg:border-line lg:pr-4">
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8 lg:py-10 print:block print:max-w-none print:p-0">
+        <aside className="mb-6 lg:mb-0 lg:border-r lg:border-line lg:pr-4 print:hidden">
           <ManageSidebar
             access={{
               assess: mayAssess(me),

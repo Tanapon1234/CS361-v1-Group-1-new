@@ -16,7 +16,7 @@ const FOOTER_LINKS = [
 
 export function Footer() {
   return (
-    <footer className="mt-auto bg-footer">
+    <footer className="mt-auto bg-footer print:hidden">
       {/* Red divider line on top, matching the one under the navbar */}
       <div className="h-1 w-full bg-brand" aria-hidden="true" />
 
