@@ -37,21 +37,23 @@ export const viewsAll = (me: Me | null) => hasRole(me, 'staff', 'executive');
  */
 export const isLecturerOnly = (me: Me | null) => !!me && !hasRole(me, 'staff', 'executive');
 
+/**
+ * Department staff (เจ้าหน้าที่) and nothing above it: they do no academic work of their own, they
+ * enter teaching data for lecturers and read lecturers' sheets. Admin and executive are not this.
+ */
+export const isStaffOnly = (me: Me | null) => !!me && me.roles.includes('staff') && !hasRole(me, 'executive');
+
 /** Staff view ใบภาระงาน only; they may not create one (backend: SubmissionService.create_submission) */
-export const canCreateSubmission = (me: Me | null) =>
-  !!me && (isAdmin(me) || !me.roles.includes('staff'));
+export const canCreateSubmission = (me: Me | null) => !!me && (isAdmin(me) || !me.roles.includes('staff'));
 
 export const isSelf = (me: Me | null, lecturerId: string) => me?.lecturer.lecturer_id === lecturerId;
 
 /** A lecturer's profile data: themselves or staff */
-export const canEditLecturer = (me: Me | null, lecturerId: string) =>
-  canManage(me) || isSelf(me, lecturerId);
+export const canEditLecturer = (me: Me | null, lecturerId: string) => canManage(me) || isSelf(me, lecturerId);
 
 /** Department chair / committee: see their department's submissions and reports */
 export function signsForDepartment(me: Me | null): boolean {
-  return !!me?.positions.some(
-    (held) => held.position === 'dept_chair' || held.position === 'dept_committee'
-  );
+  return !!me?.positions.some((held) => held.position === 'dept_chair' || held.position === 'dept_committee');
 }
 
 /** Holds any position that can assess items (ranged 3.1 / 3.2 in rubric version 1) */
@@ -61,9 +63,7 @@ export const mayAssess = (me: Me | null) => !!me && (me.positions.length > 0 || 
 export function canSign(me: Me | null, role: SignerRole, submission: Submission): boolean {
   if (!me) return false;
   const holds = (position: string) =>
-    me.positions.some(
-      (held) => held.position === position && held.department_id === submission.department_snapshot
-    );
+    me.positions.some((held) => held.position === position && held.department_id === submission.department_snapshot);
   switch (role) {
     case 'performer':
       return isSelf(me, submission.lecturer_id);

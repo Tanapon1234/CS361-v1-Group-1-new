@@ -210,9 +210,10 @@ export const listSubmissions = (query: {
   lecturer_id?: string;
   status?: SubmissionStatus;
   offset?: number;
+  limit?: number;
 }) =>
   backend<PageResponse<Submission>>('GET', '/submissions', {
-    query: { ...query, limit: PAGE_SIZE },
+    query: { ...query, limit: query.limit ?? PAGE_SIZE },
   });
 
 export const getSubmission = (id: string) =>

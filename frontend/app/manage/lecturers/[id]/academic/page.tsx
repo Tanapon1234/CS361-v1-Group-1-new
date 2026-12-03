@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { ExternalLink, PencilLine, Plus } from 'lucide-react';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 
 import {
   createEducation,
@@ -33,6 +33,7 @@ import {
   settle,
 } from '@/lib/backend/api';
 import { getCurrentUser } from '@/lib/backend/client';
+import { isStaffAccount } from '@/lib/staff-account';
 import type { Education, PublicationProfile } from '@/types/backend';
 
 export const metadata: Metadata = { title: 'ข้อมูลวิชาการ' };
@@ -117,6 +118,8 @@ export default async function LecturerAcademicPage({ params }: { params: Promise
   const { id } = await params;
   await keepToSelf(id);
   const [lecturer, me] = await Promise.all([getLecturer(id), getCurrentUser()]);
+  // department staff have no academic data, photo or CV
+  if (await isStaffAccount(id, me)) redirect(`/manage/lecturers/${id}`);
   if (!lecturer) notFound();
   const editable = canEditLecturer(me, id);
 

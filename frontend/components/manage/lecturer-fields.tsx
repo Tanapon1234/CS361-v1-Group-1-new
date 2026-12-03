@@ -40,10 +40,13 @@ export function LecturerFields({
   lecturer,
   departments,
   mode = 'staff',
+  staffAccount = false,
 }: {
   lecturer?: Lecturer;
   departments: Department[];
   mode?: LecturerFieldsMode;
+  /** Department staff (เจ้าหน้าที่): no academic rank, not listed on the faculty site */
+  staffAccount?: boolean;
 }) {
   const department = departments.find((d) => d.id === lecturer?.department_id);
   const staff = mode === 'staff';
@@ -63,19 +66,29 @@ export function LecturerFields({
       <Group
         id="lecturer-affiliation"
         title="สังกัด"
-        note={staff ? 'ตำแหน่งทางวิชาการใช้เป็น rank ของใบภาระงาน และต้องมีสาขาก่อนสร้างใบ' : 'แก้ได้เฉพาะเจ้าหน้าที่'}
+        note={
+          staffAccount
+            ? staff
+              ? undefined
+              : 'แก้ได้เฉพาะผู้ดูแลระบบ'
+            : staff
+              ? 'ตำแหน่งทางวิชาการใช้เป็น rank ของใบภาระงาน และต้องมีสาขาก่อนสร้างใบ'
+              : 'แก้ได้เฉพาะเจ้าหน้าที่'
+        }
       >
         {staff ? (
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="ตำแหน่งทางวิชาการ">
-              <input
-                name="rank"
-                maxLength={100}
-                placeholder="เช่น ผู้ช่วยศาสตราจารย์"
-                defaultValue={lecturer?.rank ?? ''}
-                className={inputClass}
-              />
-            </Field>
+            {staffAccount ? null : (
+              <Field label="ตำแหน่งทางวิชาการ">
+                <input
+                  name="rank"
+                  maxLength={100}
+                  placeholder="เช่น ผู้ช่วยศาสตราจารย์"
+                  defaultValue={lecturer?.rank ?? ''}
+                  className={inputClass}
+                />
+              </Field>
+            )}
             <Field label="สาขาวิชา">
               <select name="department_id" defaultValue={lecturer?.department_id ?? ''} className={inputClass}>
                 <option value="">ไม่ระบุ</option>
@@ -92,14 +105,14 @@ export function LecturerFields({
           </div>
         ) : (
           <dl className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
-            <Value label="ตำแหน่งทางวิชาการ">{lecturer?.rank}</Value>
+            {staffAccount ? null : <Value label="ตำแหน่งทางวิชาการ">{lecturer?.rank}</Value>}
             <Value label="สาขาวิชา">{department?.name_th}</Value>
             <Value label="อีเมล">{lecturer?.email}</Value>
           </dl>
         )}
       </Group>
 
-      <Group id="lecturer-contact" title="ติดต่อ" note="แสดงบนหน้าอาจารย์ของเว็บคณะ">
+      <Group id="lecturer-contact" title="ติดต่อ" note={staffAccount ? undefined : 'แสดงบนหน้าอาจารย์ของเว็บคณะ'}>
         <div className="grid grid-cols-[1fr_7rem] gap-4 sm:grid-cols-[1fr_1fr_8rem]">
           <Field label="ห้องทำงาน" className="col-span-2 sm:col-span-1">
             <input name="office" maxLength={255} defaultValue={lecturer?.office ?? ''} className={inputClass} />

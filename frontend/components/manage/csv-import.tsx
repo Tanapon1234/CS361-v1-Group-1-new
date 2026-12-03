@@ -6,8 +6,10 @@ import { useRef, useState, useTransition } from 'react';
 import { ACTION_SUCCESS_EVENT } from '@/components/manage/form-dialog';
 import { buttonClass, secondaryButtonClass } from '@/components/manage/ui';
 import {
+  planDepartmentOfferings,
   planEntries,
   planOfferings,
+  type DepartmentOfferingBody,
   type EntryBody,
   type FileOwner,
   type ImportOutcome,
@@ -23,6 +25,12 @@ type Source =
       kind: 'offerings';
       existing: TeachingOffering[];
       action: (rows: { line: number; body: OfferingBody }[]) => Promise<ImportOutcome[]>;
+    }
+  | {
+      kind: 'department';
+      lecturers: { lecturer_id: string; name_th: string; email: string }[];
+      existing: TeachingOffering[];
+      action: (rows: { line: number; body: DepartmentOfferingBody }[]) => Promise<ImportOutcome[]>;
     }
   | {
       kind: 'entries';
@@ -88,7 +96,9 @@ export function CsvImport({
     setPreview(
       source.kind === 'offerings'
         ? planOfferings(text, source.existing, owner)
-        : planEntries(text, source.form, source.existing, owner),
+        : source.kind === 'department'
+          ? planDepartmentOfferings(text, source.lecturers, source.existing, owner)
+          : planEntries(text, source.form, source.existing, owner),
     );
   }
 
@@ -108,7 +118,9 @@ export function CsvImport({
         const result =
           source.kind === 'offerings'
             ? await source.action(rows as { line: number; body: OfferingBody }[])
-            : await source.action(rows as { line: number; body: EntryBody }[]);
+            : source.kind === 'department'
+              ? await source.action(rows as { line: number; body: DepartmentOfferingBody }[])
+              : await source.action(rows as { line: number; body: EntryBody }[]);
         setOutcomes(result);
       } catch {
         setFailure('นำเข้าไม่สำเร็จ เชื่อมต่อระบบไม่ได้ แถวที่เพิ่มไปแล้วยังอยู่ ลองเปิดหน้านี้ใหม่เพื่อตรวจ');
@@ -186,8 +198,11 @@ export function CsvImport({
 
           {preview?.wrongOwner ? (
             <p className="text-sm text-brand" role="alert">
-              ไฟล์นี้เป็นของ {preview.fileOwner?.name} ไม่ใช่ของ {owner.name} จึงนำเข้าที่นี่ไม่ได้ ถ้าจะใส่ให้ {preview.fileOwner?.name}{' '}
-              ให้เปิดหน้าของอาจารย์คนนั้นแล้วนำเข้าที่นั่น
+              {preview.fileOwner?.kind === 'department'
+                ? `ไฟล์นี้เป็นไฟล์ทั้งสาขา (${preview.fileOwner.name}) ใช้ปุ่ม Import ทั้งสาขา ในหน้ารายวิชาที่สอน`
+                : owner.kind === 'department'
+                  ? `ไฟล์นี้เป็นของ ${preview.fileOwner?.name} คนเดียว ไม่ใช่ไฟล์ทั้งสาขา ใช้ Export ทั้งสาขา แล้วใส่วิชาลงในไฟล์นั้น หรือเพิ่มคอลัมน์ อีเมลอาจารย์`
+                  : `ไฟล์นี้เป็นของ ${preview.fileOwner?.name} ไม่ใช่ของ ${owner.name} จึงนำเข้าที่นี่ไม่ได้ ถ้าจะใส่ให้ ${preview.fileOwner?.name} ให้เปิดหน้าของอาจารย์คนนั้นแล้วนำเข้าที่นั่น`}
             </p>
           ) : preview && preview.missing.length > 0 ? (
             <p className="text-sm text-brand" role="alert">

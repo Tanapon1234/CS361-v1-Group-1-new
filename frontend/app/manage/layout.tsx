@@ -7,8 +7,17 @@ import { signOut } from '@/app/manage/actions/session';
 import { ManageSidebar } from '@/components/manage/sidebar';
 import { secondaryButtonClass } from '@/components/manage/ui';
 import { cognitoEnabled } from '@/lib/auth/cognito';
-import { canOpenReviewPage, isAdmin, isExecutive, isLecturerOnly, mayAssess } from '@/lib/auth/permissions';
+import {
+  canOpenReviewPage,
+  isAdmin,
+  isExecutive,
+  isLecturerOnly,
+  isStaffOnly,
+  mayAssess,
+} from '@/lib/auth/permissions';
+import { listTeachingOfferings } from '@/lib/backend/api';
 import { BackendError, getCurrentUser } from '@/lib/backend/client';
+import { termGroups } from '@/lib/timetable';
 import { ROLE_LABEL } from '@/lib/backend/labels';
 import type { Me } from '@/types/backend';
 
@@ -39,8 +48,7 @@ async function CurrentUserBar() {
             <span className="text-brand">{problem}</span>
           ) : me ? (
             <>
-              {cognito ? 'เข้าสู่ระบบในชื่อ' : 'กำลังใช้งานในชื่อ'}{' '}
-              <strong className="text-ink">{me.lecturer.name_th}</strong>
+              {cognito ? 'เข้าสู่ระบบในชื่อ' : 'กำลังใช้งานในชื่อ'} <strong className="text-ink">{me.lecturer.name_th}</strong>
               {roles.length ? <span> · {roles.join(', ')}</span> : null}
             </>
           ) : cognito ? (
@@ -84,6 +92,15 @@ async function CurrentUserBar() {
 
 export default async function ManageLayout({ children }: { children: ReactNode }) {
   const me = await getCurrentUser().catch(() => null);
+  // Courses staff added for this lecturer that wait for them: a red count on the menu, linking
+  // straight to the first term that has one
+  const pending =
+    me && !isStaffOnly(me)
+      ? (await listTeachingOfferings(me.lecturer.lecturer_id).catch(() => null))?.items.filter(
+          (offering) => !offering.confirmed_by_owner,
+        ) ?? []
+      : [];
+  const pendingTerm = termGroups(pending)[0];
   return (
     <div>
       <CurrentUserBar />
@@ -96,6 +113,10 @@ export default async function ManageLayout({ children }: { children: ReactNode }
               executive: isExecutive(me),
               admin: isAdmin(me),
               lecturerOnly: isLecturerOnly(me),
+              staffOnly: isStaffOnly(me),
+              pendingOfferings: pendingTerm
+                ? { count: pending.length, href: `/manage/teaching-offerings?term=${pendingTerm.key}` }
+                : null,
               selfId: me?.lecturer.lecturer_id ?? null,
             }}
           />

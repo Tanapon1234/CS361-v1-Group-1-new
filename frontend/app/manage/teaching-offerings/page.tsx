@@ -6,6 +6,7 @@ import {
   confirmTeachingOffering,
   createTeachingOffering,
   deleteTeachingOffering,
+  importDepartmentOfferings,
   importTeachingOfferings,
   updateTeachingOffering,
 } from '@/app/manage/actions/teaching';
@@ -28,8 +29,16 @@ import {
   secondaryButtonClass,
   withQuery,
 } from '@/components/manage/ui';
-import { hasRole, isAdmin, isLecturerOnly } from '@/lib/auth/permissions';
-import { getLecturer, listLecturers, listRounds, listTeachingOfferings, MAX_PAGE, settle } from '@/lib/backend/api';
+import { hasRole, isAdmin, isLecturerOnly, isStaffOnly } from '@/lib/auth/permissions';
+import {
+  getLecturer,
+  listDepartments,
+  listLecturers,
+  listRounds,
+  listTeachingOfferings,
+  MAX_PAGE,
+  settle,
+} from '@/lib/backend/api';
 import { getCurrentUser } from '@/lib/backend/client';
 import { TERM_LABEL, formatNumber } from '@/lib/backend/labels';
 import { WEEKDAYS, colourOf, pickTerm, termGroups, timetableOf, weeklyHours, type TermGroup } from '@/lib/timetable';
@@ -72,12 +81,23 @@ export default async function TeachingOfferingsPage({
   const ownId = me.lecturer.lecturer_id;
   // A plain lecturer sees their own; staff, executive and admin may look at another lecturer
   const picked = typeof params.lecturer === 'string' && UUID.test(params.lecturer) ? params.lecturer : null;
-  const lecturerId = isLecturerOnly(me) ? ownId : (picked ?? ownId);
+  // Staff teach nothing themselves: they pick a lecturer of their own department, the first by default
+  const staff = isStaffOnly(me);
+  const staffLecturers = staff
+    ? (
+        await listLecturers({ department_id: me.lecturer.department_id ?? undefined, is_active: true, limit: MAX_PAGE })
+      ).items.filter((lecturer) => lecturer.lecturer_id !== ownId)
+    : null;
+  const lecturerId = isLecturerOnly(me) ? ownId : (picked ?? staffLecturers?.[0]?.lecturer_id ?? ownId);
   const isOwner = lecturerId === ownId;
 
   const [owner, lecturers, rounds, result] = await Promise.all([
     isOwner ? Promise.resolve(me.lecturer) : getLecturer(lecturerId),
-    isLecturerOnly(me) ? Promise.resolve(null) : listLecturers({ limit: MAX_PAGE }),
+    staffLecturers
+      ? Promise.resolve({ items: staffLecturers })
+      : isLecturerOnly(me)
+        ? Promise.resolve(null)
+        : listLecturers({ limit: MAX_PAGE }),
     listRounds(),
     settle(listTeachingOfferings(lecturerId)),
   ]);
@@ -88,8 +108,37 @@ export default async function TeachingOfferingsPage({
   const groups = termGroups(result.data?.items ?? []);
   const current = pickTerm(groups, param(params.term));
   const latestYear = Math.max(0, ...rounds.items.map((round) => round.academic_year)) || undefined;
-  const lecturerQuery = picked && !isOwner ? picked : undefined;
+  const lecturerQuery = !isOwner ? lecturerId : undefined;
 
+  // Terms with courses someone else added for the owner, waiting for the owner's confirmation
+  const waiting = isOwner
+    ? groups
+        .map((group) => ({ group, count: group.items.filter((offering) => !offering.confirmed_by_owner).length }))
+        .filter((row) => row.count > 0)
+    : [];
+  // Who entered a course for the lecturer (staff), by name
+  const enteredByIds = [
+    ...new Set((result.data?.items ?? []).map((o) => o.entered_by).filter((id) => id && id !== lecturerId)),
+  ];
+  const enteredByName = new Map(
+    (await Promise.all(enteredByIds.map((id) => getLecturer(id).catch(() => null))))
+      .filter((person) => person !== null)
+      .map((person) => [person.lecturer_id, person.name_th]),
+  );
+  // Staff import and export the whole department in one file: every lecturer's courses, for the preview
+  const [departments, departmentOfferings] = staffLecturers
+    ? await Promise.all([
+        listDepartments(),
+        Promise.all(staffLecturers.map((l) => listTeachingOfferings(l.lecturer_id).catch(() => null))),
+      ])
+    : [null, null];
+  const department = staffLecturers
+    ? {
+        id: String(me.lecturer.department_id),
+        name: departments?.items.find((d) => d.id === me.lecturer.department_id)?.name_th ?? 'สาขา',
+        kind: 'department' as const,
+      }
+    : null;
   const week = current ? timetableOf(current.items) : null;
   const untimed = current ? current.items.filter((offering) => offering.schedule.length === 0).length : 0;
 
@@ -100,15 +149,18 @@ export default async function TeachingOfferingsPage({
         description="วิชาที่สอนในแต่ละภาคเรียน ใส่วันเวลาแล้วจะขึ้นในตารางสอน และเลือกใช้ในรายการของใบภาระงานได้"
         actions={
           <>
-            <a
-              href={withQuery(`${PATH}/export`, { lecturer: lecturerQuery })}
-              download
-              className={secondaryButtonClass}
-            >
-              <Download aria-hidden size={16} strokeWidth={1.75} />
-              Export
-            </a>
-            {canChange ? (
+            {/* Staff import and export from the department row below, one file for any number of lecturers */}
+            {staff ? null : (
+              <a
+                href={withQuery(`${PATH}/export`, { lecturer: lecturerQuery })}
+                download
+                className={secondaryButtonClass}
+              >
+                <Download aria-hidden size={16} strokeWidth={1.75} />
+                Export
+              </a>
+            )}
+            {canChange && !staff ? (
               <FormDialog
                 triggerLabel={
                   <>
@@ -162,6 +214,58 @@ export default async function TeachingOfferingsPage({
         }
       />
 
+      {waiting.length > 0 ? (
+        <p className="text-sm text-ink" role="status">
+          <span className="font-medium text-brand">
+            มีรายวิชาที่เจ้าหน้าที่เพิ่มให้ รอคุณยืนยัน {waiting.reduce((sum, row) => sum + row.count, 0)} วิชา
+          </span>{' '}
+          ใน{' '}
+          {waiting.map((row, index) => (
+            <span key={row.group.key}>
+              {index > 0 ? ', ' : ''}
+              <Link href={withQuery(PATH, { term: row.group.key })} className={linkClass}>
+                {termTab(row.group)} ({row.count})
+              </Link>
+            </span>
+          ))}{' '}
+          ตรวจแล้วกด ยืนยัน ที่วิชานั้น
+        </p>
+      ) : null}
+
+      {staffLecturers && department && departmentOfferings ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line pb-4 text-sm">
+          <span className="text-ink-muted">ทั้งสาขา ({staffLecturers.length} คน)</span>
+          <a href={`${PATH}/export?department=1`} download className={secondaryButtonClass}>
+            <Download aria-hidden size={16} strokeWidth={1.75} />
+            Export ทั้งสาขา
+          </a>
+          <FormDialog
+            triggerLabel={
+              <>
+                <Upload aria-hidden size={16} strokeWidth={1.75} />
+                Import ทั้งสาขา
+              </>
+            }
+            triggerClassName={secondaryButtonClass}
+            title="นำเข้ารายวิชาของอาจารย์หลายคน"
+            subtitle="แต่ละแถวระบุอาจารย์ด้วยอีเมล อาจารย์ต้องยืนยันก่อนใช้ในใบภาระงาน"
+          >
+            <CsvImport
+              noun="รายวิชา"
+              columns="อีเมลอาจารย์ (หรือชื่ออาจารย์), ปีการศึกษา, ภาคเรียน (1, 2, 3 = ฤดูร้อน), รหัสวิชา, ตอนเรียน, ชื่อวิชา, จำนวนนักศึกษา, หน่วยกิตสอน, ตารางเวลา"
+              templateHref={`${PATH}/export?department=1&template=1`}
+              owner={department}
+              source={{
+                kind: 'department',
+                lecturers: staffLecturers,
+                existing: departmentOfferings.flatMap((page) => page?.items ?? []),
+                action: importDepartmentOfferings,
+              }}
+            />
+          </FormDialog>
+        </div>
+      ) : null}
+
       {lecturers ? (
         <form className="flex flex-wrap items-end gap-2">
           <Field label="ดูของอาจารย์" className="min-w-52 flex-1 sm:max-w-sm">
@@ -198,6 +302,10 @@ export default async function TeachingOfferingsPage({
                 items={groups.map((group) => ({
                   href: withQuery(PATH, { lecturer: lecturerQuery, term: group.key }),
                   label: termTab(group),
+                  badge: {
+                    count: group.items.filter((offering) => !offering.confirmed_by_owner).length,
+                    label: 'รอยืนยัน',
+                  },
                 }))}
               />
             ) : null}
@@ -228,6 +336,11 @@ export default async function TeachingOfferingsPage({
                 colour={colourOf(index)}
                 canChange={canChange}
                 canConfirm={isOwner && !offering.confirmed_by_owner}
+                enteredBy={
+                  offering.entered_by !== offering.lecturer_id
+                    ? (enteredByName.get(offering.entered_by) ?? 'เจ้าหน้าที่')
+                    : null
+                }
               />
             ))}
           </ul>
@@ -242,11 +355,14 @@ function CourseCard({
   colour,
   canChange,
   canConfirm,
+  enteredBy,
 }: {
   offering: TeachingOffering;
   colour: string;
   canChange: boolean;
   canConfirm: boolean;
+  /** Who added the course for the lecturer, when that was someone else */
+  enteredBy: string | null;
 }) {
   const hours = weeklyHours(offering.schedule);
   const facts = [
@@ -269,6 +385,7 @@ function CourseCard({
             ) : null}
           </div>
           {offering.title ? <p className="mt-0.5 text-sm text-ink">{offering.title}</p> : null}
+          {enteredBy ? <p className="mt-1 text-xs text-ink-muted">เพิ่มโดย {enteredBy}</p> : null}
           {!offering.confirmed_by_owner ? (
             <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-amber-800">
               <span aria-hidden className="size-2 rounded-full bg-amber-500" />

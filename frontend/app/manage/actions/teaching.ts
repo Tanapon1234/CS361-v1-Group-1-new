@@ -3,7 +3,7 @@
 import { backend } from '@/lib/backend/client';
 import { attempt, compact, int, num, requiredText, text, type ActionState } from '@/lib/backend/form';
 import { thaiOfferingMessage } from '@/lib/backend/offering-messages';
-import type { ImportOutcome, OfferingBody } from '@/lib/import-rows';
+import type { ImportOutcome, OfferingBody, DepartmentOfferingBody } from '@/lib/import-rows';
 
 /** The ScheduleFields rows, sent as one JSON field; the backend validates each slot */
 function schedule(form: FormData): unknown[] {
@@ -80,6 +80,21 @@ export async function importTeachingOfferings(
   for (const { line, body } of rows) {
     const state = thaiOfferingMessage(
       await attempt(() => backend('POST', `/lecturers/${lecturerId}/teaching-offerings`, { body }), 'เพิ่มแล้ว'),
+    );
+    outcomes.push({ line, ok: !!state?.ok, message: state?.message ?? '' });
+  }
+  return outcomes;
+}
+
+/** The department import (staff): like importTeachingOfferings, each row to its own lecturer */
+export async function importDepartmentOfferings(
+  rows: { line: number; body: DepartmentOfferingBody }[],
+): Promise<ImportOutcome[]> {
+  const outcomes: ImportOutcome[] = [];
+  for (const { line, body } of rows) {
+    const { lecturer_id: lecturerId, ...offering } = body;
+    const state = thaiOfferingMessage(
+      await attempt(() => backend('POST', `/lecturers/${lecturerId}/teaching-offerings`, { body: offering }), 'เพิ่มแล้ว'),
     );
     outcomes.push({ line, ok: !!state?.ok, message: state?.message ?? '' });
   }

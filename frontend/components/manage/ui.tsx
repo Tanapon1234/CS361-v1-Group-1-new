@@ -1,3 +1,4 @@
+import { CountBadge } from '@/components/manage/count-badge';
 import {
   BadgeCheck,
   ClipboardList,
@@ -266,7 +267,13 @@ export function Td({ children, className = '' }: { children?: ReactNode; classNa
   return <td className={`px-3 py-2.5 align-top tabular-nums ${className}`}>{children}</td>;
 }
 
-export function Tabs({ items, current }: { items: { href: string; label: string }[]; current: string }) {
+export function Tabs({
+  items,
+  current,
+}: {
+  items: { href: string; label: string; badge?: { count: number; label: string } }[];
+  current: string;
+}) {
   return (
     <nav aria-label="แท็บ" className="mb-6 flex gap-1 overflow-x-auto border-b border-line">
       {items.map((item) => (
@@ -274,13 +281,14 @@ export function Tabs({ items, current }: { items: { href: string; label: string 
           key={item.href}
           href={item.href}
           aria-current={item.href === current ? 'page' : undefined}
-          className={
+          className={`inline-flex items-center gap-1.5 ${
             item.href === current
               ? '-mb-px border-b-2 border-brand px-4 py-2 text-sm font-semibold whitespace-nowrap text-brand'
               : 'px-4 py-2 text-sm font-medium whitespace-nowrap text-ink-muted hover:text-brand'
-          }
+          }`}
         >
           {item.label}
+          {item.badge && item.badge.count > 0 ? <CountBadge {...item.badge} /> : null}
         </Link>
       ))}
     </nav>

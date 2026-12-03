@@ -23,6 +23,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
+
+import { CountBadge } from '@/components/manage/count-badge';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 
@@ -34,8 +36,12 @@ export interface SidebarAccess {
   admin: boolean;
   /** Plain lecturer: a shorter menu about their own data only */
   lecturerOnly: boolean;
+  /** Department staff: only the lecturers' teaching data and sheets, and their own profile */
+  staffOnly: boolean;
   /** Own lecturer id, for the "my profile" link */
   selfId: string | null;
+  /** Courses someone else (staff) added for this lecturer, waiting for them to confirm */
+  pendingOfferings: { count: number; href: string } | null;
 }
 
 interface Item {
@@ -48,6 +54,10 @@ interface Item {
   alsoActiveOn?: string[];
   /** A different label for admins (they get more on the page) */
   adminLabel?: string;
+  /** Where the link goes when that differs from `href` (e.g. straight to the term to check) */
+  linkHref?: string;
+  /** A count of things waiting, shown in red */
+  badge?: number;
 }
 
 type Group = { title: string; items: Item[] };
@@ -66,9 +76,7 @@ function fullGroups(selfId: string | null): Group[] {
         { href: '/manage/submissions', label: 'ใบภาระงาน', icon: FileText },
         { href: '/manage/summary', label: 'สรุปภาระงานของฉัน', icon: ChartColumn },
         { href: '/manage/teaching-offerings', label: 'รายวิชาที่ฉันสอน', icon: BookOpen },
-        ...(selfId
-          ? [{ href: `/manage/lecturers/${selfId}`, label: 'โปรไฟล์ของฉัน', icon: CircleUserRound }]
-          : []),
+        ...(selfId ? [{ href: `/manage/lecturers/${selfId}`, label: 'โปรไฟล์ของฉัน', icon: CircleUserRound }] : []),
       ],
     },
     {
@@ -116,6 +124,24 @@ function fullGroups(selfId: string | null): Group[] {
   ];
 }
 
+/** What department staff see: they help lecturers enter data and take it on, no work of their own */
+function staffGroups(selfId: string | null): Group[] {
+  return [
+    {
+      title: 'งานเจ้าหน้าที่',
+      items: [
+        { href: '/manage/teaching-offerings', label: 'รายวิชาที่สอน', icon: BookOpen },
+        { href: '/manage/submissions', label: 'ใบภาระงานอาจารย์', icon: FileText },
+        { href: '/manage/rounds', label: 'รอบประเมิน', icon: CalendarRange, alsoActiveOn: ['/manage/rubrics'] },
+      ],
+    },
+    {
+      title: 'ข้อมูลของฉัน',
+      items: selfId ? [{ href: `/manage/lecturers/${selfId}`, label: 'โปรไฟล์ของฉัน', icon: CircleUserRound }] : [],
+    },
+  ];
+}
+
 /** What a plain lecturer sees: their own sheets, profile and works; nothing about others */
 function lecturerGroups(selfId: string | null): Group[] {
   return [
@@ -132,9 +158,7 @@ function lecturerGroups(selfId: string | null): Group[] {
     {
       title: 'ข้อมูลของฉัน',
       items: [
-        ...(selfId
-          ? [{ href: `/manage/lecturers/${selfId}`, label: 'โปรไฟล์ของฉัน', icon: CircleUserRound }]
-          : []),
+        ...(selfId ? [{ href: `/manage/lecturers/${selfId}`, label: 'โปรไฟล์ของฉัน', icon: CircleUserRound }] : []),
         { href: '/manage/publications', label: 'ผลงานตีพิมพ์ของฉัน', icon: ScrollText },
       ],
     },
@@ -154,8 +178,7 @@ function activeHref(groups: Group[], pathname: string): string | null {
   let best: { href: string; length: number } | null = null;
   for (const item of groups.flatMap((group) => group.items)) {
     for (const path of [item.href, ...(item.alsoActiveOn ?? [])]) {
-      const matches =
-        path === '/manage' ? pathname === path : pathname === path || pathname.startsWith(`${path}/`);
+      const matches = path === '/manage' ? pathname === path : pathname === path || pathname.startsWith(`${path}/`);
       if (matches && (!best || path.length > best.length)) best = { href: item.href, length: path.length };
     }
   }
@@ -185,7 +208,7 @@ function NavGroups({
               return (
                 <li key={item.href}>
                   <Link
-                    href={item.href}
+                    href={item.linkHref ?? item.href}
                     onClick={onNavigate}
                     aria-current={current ? 'page' : undefined}
                     className={`relative flex min-h-10 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors lg:min-h-9 ${
@@ -195,7 +218,10 @@ function NavGroups({
                     }`}
                   >
                     <Icon aria-hidden size={18} strokeWidth={1.5} className="shrink-0" />
-                    <span className="min-w-0 truncate">{admin && item.adminLabel ? item.adminLabel : item.label}</span>
+                    <span className="min-w-0 flex-1 truncate">
+                      {admin && item.adminLabel ? item.adminLabel : item.label}
+                    </span>
+                    {item.badge ? <CountBadge count={item.badge} label="รอยืนยัน" /> : null}
                   </Link>
                 </li>
               );
@@ -208,9 +234,22 @@ function NavGroups({
 }
 
 export function ManageSidebar({ access }: { access: SidebarAccess }) {
-  const source = access.lecturerOnly ? lecturerGroups(access.selfId) : fullGroups(access.selfId);
+  const source = access.staffOnly
+    ? staffGroups(access.selfId)
+    : access.lecturerOnly
+      ? lecturerGroups(access.selfId)
+      : fullGroups(access.selfId);
   const groups = source
-    .map((group) => ({ ...group, items: group.items.filter((item) => !item.needs || access[item.needs]) }))
+    .map((group) => ({
+      ...group,
+      items: group.items
+        .filter((item) => !item.needs || access[item.needs])
+        .map((item) =>
+          item.href === '/manage/teaching-offerings' && access.pendingOfferings && !access.staffOnly
+            ? { ...item, linkHref: access.pendingOfferings.href, badge: access.pendingOfferings.count }
+            : item,
+        ),
+    }))
     .filter((group) => group.items.length > 0);
   const pathname = usePathname();
   const active = activeHref(groups, pathname);
