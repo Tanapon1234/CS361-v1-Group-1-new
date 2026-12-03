@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { ownerLockReason } from '@/lib/round-lock';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
@@ -87,14 +88,13 @@ export default async function RoundPage({
     <div className="space-y-6">
       <PageHeader
         title={round.name_th}
+        description={round.is_open ? undefined : 'ปิดรอบแล้ว อาจารย์สร้างใบใหม่ไม่ได้'}
         back={{ href: '/manage/rounds', label: 'รอบประเมิน' }}
         actions={
           <>
-            {round.is_open ? (
-              <Badge className="border-emerald-200 bg-emerald-50 text-emerald-800">เปิดกรอก</Badge>
-            ) : (
-              <Badge>ปิด</Badge>
-            )}
+            <Link href={`/manage/rounds/${round.id}/criteria`} className={secondaryButtonClass}>
+              ดูเกณฑ์ของรอบนี้
+            </Link>
             {manage ? (
               <ActionForm
                 inline
@@ -136,13 +136,13 @@ export default async function RoundPage({
                 เปิดใบภาระงาน
               </Link>
             </div>
-          ) : round.is_open ? (
+          ) : !ownerLockReason(round, null) ? (
             <ActionForm action={createSubmission} submitLabel="สร้างใบภาระงานของฉัน">
               <input type="hidden" name="round_id" value={roundId} />
               <p className="text-sm text-ink-muted">ยังไม่มีใบของคุณในรอบนี้</p>
             </ActionForm>
           ) : (
-            <EmptyNote>ไม่มีใบของคุณในรอบนี้ และรอบนี้ปิดแล้ว</EmptyNote>
+            <EmptyNote>ไม่มีใบของคุณในรอบนี้ · {ownerLockReason(round, null)}</EmptyNote>
           )}
         </Section>
       ) : !reportData || !submissionsData ? (

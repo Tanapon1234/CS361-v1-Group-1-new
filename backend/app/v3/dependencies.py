@@ -50,11 +50,15 @@ from app.v3.daos.sql.research_interest_dao import SqlResearchInterestDAO
 from app.v3.daos.sql.reviewer_assignment_dao import SqlReviewerAssignmentDAO
 from app.v3.daos.sql.rubric_dao import SqlRubricDAO
 from app.v3.daos.sql.submission_dao import SqlSubmissionDAO
+from app.v3.daos.sql.teaching_offering_dao import SqlTeachingOfferingDAO
+from app.v3.daos.sql.user_role_dao import SqlUserRoleDAO
 from app.v3.daos.sql.verification_dao import SqlVerificationDAO
 from app.v3.daos.submission_dao import SubmissionDAO
+from app.v3.daos.teaching_offering_dao import TeachingOfferingDAO
+from app.v3.daos.user_role_dao import UserRoleDAO
 from app.v3.daos.verification_dao import VerificationDAO
 from app.v3.permissions import rule_for
-from app.v3.security import Actor, HeldPosition, Role, roles_from_names
+from app.v3.security import EXECUTIVE_POSITION, Actor, HeldPosition, Role, roles_from_names
 from app.v3.services.assessment_service import AssessmentService
 from app.v3.services.audit_log_service import AuditLogService
 from app.v3.services.department_service import DepartmentService
@@ -77,6 +81,8 @@ from app.v3.services.round_service import RoundService
 from app.v3.services.rubric_service import RubricService
 from app.v3.services.score_keeper import ScoreKeeper
 from app.v3.services.submission_service import SubmissionService
+from app.v3.services.teaching_offering_service import TeachingOfferingService
+from app.v3.services.user_role_service import UserRoleService
 from app.v3.services.verification_service import VerificationService
 from app.v3.storage.object_storage import ObjectStorage
 from app.v3.storage.s3_object_storage import S3ObjectStorage
@@ -124,6 +130,10 @@ def get_publication_dao(session: SessionDep) -> PublicationDAO:
     return SqlPublicationDAO(session)
 
 
+def get_teaching_offering_dao(session: SessionDep) -> TeachingOfferingDAO:
+    return SqlTeachingOfferingDAO(session)
+
+
 def get_department_dao(session: SessionDep) -> DepartmentDAO:
     return SqlDepartmentDAO(session)
 
@@ -164,6 +174,10 @@ def get_reviewer_assignment_dao(session: SessionDep) -> ReviewerAssignmentDAO:
     return SqlReviewerAssignmentDAO(session)
 
 
+def get_user_role_dao(session: SessionDep) -> UserRoleDAO:
+    return SqlUserRoleDAO(session)
+
+
 LecturerDAODep = Annotated[LecturerDAO, Depends(get_lecturer_dao)]
 LecturerWorkDAODep = Annotated[LecturerWorkDAO, Depends(get_lecturer_work_dao)]
 EducationDAODep = Annotated[EducationDAO, Depends(get_education_dao)]
@@ -171,6 +185,7 @@ ResearchInterestDAODep = Annotated[ResearchInterestDAO, Depends(get_research_int
 ExpertiseDAODep = Annotated[ExpertiseDAO, Depends(get_expertise_dao)]
 PublicationProfileDAODep = Annotated[PublicationProfileDAO, Depends(get_publication_profile_dao)]
 PublicationDAODep = Annotated[PublicationDAO, Depends(get_publication_dao)]
+TeachingOfferingDAODep = Annotated[TeachingOfferingDAO, Depends(get_teaching_offering_dao)]
 DepartmentDAODep = Annotated[DepartmentDAO, Depends(get_department_dao)]
 MemberPositionDAODep = Annotated[MemberPositionDAO, Depends(get_member_position_dao)]
 RubricDAODep = Annotated[RubricDAO, Depends(get_rubric_dao)]
@@ -181,6 +196,7 @@ EvidenceDAODep = Annotated[EvidenceDAO, Depends(get_evidence_dao)]
 PublicationEvidenceDAODep = Annotated[PublicationEvidenceDAO, Depends(get_publication_evidence_dao)]
 VerificationDAODep = Annotated[VerificationDAO, Depends(get_verification_dao)]
 ReviewerAssignmentDAODep = Annotated[ReviewerAssignmentDAO, Depends(get_reviewer_assignment_dao)]
+UserRoleDAODep = Annotated[UserRoleDAO, Depends(get_user_role_dao)]
 
 # --- Caller (docs/v2/permissions.md) ------------------------------------------------
 
@@ -205,6 +221,8 @@ def get_actor(
     verifier: TokenVerifierDep,
     lecturer_dao: LecturerDAODep,
     position_dao: MemberPositionDAODep,
+    user_role_dao: UserRoleDAODep,
+    assignment_dao: ReviewerAssignmentDAODep,
     authorization: Annotated[str | None, Header()] = None,
     x_lecturer_id: Annotated[
         UUID | None, Header(description="Dev only (not prod): act as this lecturer_id")
@@ -227,21 +245,49 @@ def get_actor(
         if not lecturer.is_active:
             raise ForbiddenError("This lecturer account is deactivated")
         groups = claims.get("cognito:groups") or []
-        return Actor(
-            lecturer.lecturer_id,
-            roles_from_names(groups) | {Role.LECTURER},
-            _positions_held(position_dao, lecturer.lecturer_id),
+        # reviewer is derived from an active assignment, so the Cognito group is not honored
+        token_roles = roles_from_names(groups) - {Role.REVIEWER}
+        positions = _positions_held(position_dao, lecturer.lecturer_id)
+        roles, reviewing = _effective_roles(
+            token_roles, lecturer.lecturer_id, positions, user_role_dao, assignment_dao
         )
+        return Actor(lecturer.lecturer_id, roles, positions, reviewing)
 
     if settings.allows_dev_auth_header and (x_lecturer_id or x_dev_roles):
         roles = roles_from_names((x_dev_roles or "").split(","))
         if x_lecturer_id is None:
             return Actor(None, roles)
-        return Actor(
-            x_lecturer_id, roles | {Role.LECTURER}, _positions_held(position_dao, x_lecturer_id)
+        positions = _positions_held(position_dao, x_lecturer_id)
+        effective, reviewing = _effective_roles(
+            roles, x_lecturer_id, positions, user_role_dao, assignment_dao
         )
+        return Actor(x_lecturer_id, effective, positions, reviewing)
 
     raise UnauthorizedError("Sign-in required")
+
+
+def _effective_roles(
+    given: frozenset[Role],
+    lecturer_id: UUID,
+    positions: frozenset[HeldPosition],
+    user_role_dao: UserRoleDAO,
+    assignment_dao: ReviewerAssignmentDAO,
+) -> tuple[frozenset[Role], frozenset[tuple[UUID, int]]]:
+    """Roles from the token (or dev header), the ones an admin granted in the app, executive
+    while the lecturer holds the department head position, and reviewer while they have an
+    active reviewer assignment; plus those assignments as (reviewee, round) pairs. Read on
+    every request, so a change applies at once, without a new sign-in."""
+    roles = set(given) | {Role.LECTURER}
+    roles |= roles_from_names(user_role_dao.roles_of(lecturer_id))
+    if any(held.position is EXECUTIVE_POSITION for held in positions):
+        roles.add(Role.EXECUTIVE)
+    reviewing = frozenset(
+        (assignment.reviewee_id, assignment.round_id)
+        for assignment in assignment_dao.list_by_reviewer(lecturer_id)
+    )
+    if reviewing:
+        roles.add(Role.REVIEWER)
+    return frozenset(roles), reviewing
 
 
 def _positions_held(position_dao: MemberPositionDAO, lecturer_id: UUID) -> frozenset[HeldPosition]:
@@ -351,12 +397,33 @@ def get_publication_service(
     return PublicationService(publication_dao, lecturer_dao)
 
 
+def get_teaching_offering_service(
+    offering_dao: TeachingOfferingDAODep, lecturer_dao: LecturerDAODep
+) -> TeachingOfferingService:
+    return TeachingOfferingService(offering_dao, lecturer_dao)
+
+
+def get_score_keeper(
+    rubric_dao: RubricDAODep,
+    round_dao: EvaluationRoundDAODep,
+    submission_dao: SubmissionDAODep,
+    assessment_dao: AssessmentDAODep,
+) -> ScoreKeeper:
+    return ScoreKeeper(rubric_dao, round_dao, submission_dao, assessment_dao)
+
+
+ScoreKeeperDep = Annotated[ScoreKeeper, Depends(get_score_keeper)]
+
+
 def get_lecturer_work_service(
-    work_dao: LecturerWorkDAODep, lecturer_dao: LecturerDAODep
+    work_dao: LecturerWorkDAODep, lecturer_dao: LecturerDAODep, score_keeper: ScoreKeeperDep
 ) -> LecturerWorkService:
-    return LecturerWorkService(work_dao, lecturer_dao)
+    return LecturerWorkService(work_dao, lecturer_dao, score_keeper)
 
 
+TeachingOfferingServiceDep = Annotated[
+    TeachingOfferingService, Depends(get_teaching_offering_service)
+]
 LecturerServiceDep = Annotated[LecturerService, Depends(get_lecturer_service)]
 LecturerWorkServiceDep = Annotated[LecturerWorkService, Depends(get_lecturer_work_service)]
 LecturerFileServiceDep = Annotated[LecturerFileService, Depends(get_lecturer_file_service)]
@@ -373,18 +440,6 @@ PublicationServiceDep = Annotated[PublicationService, Depends(get_publication_se
 
 
 # --- Workload (SemesterReport) services --------------------------------------------
-
-
-def get_score_keeper(
-    rubric_dao: RubricDAODep,
-    round_dao: EvaluationRoundDAODep,
-    submission_dao: SubmissionDAODep,
-    assessment_dao: AssessmentDAODep,
-) -> ScoreKeeper:
-    return ScoreKeeper(rubric_dao, round_dao, submission_dao, assessment_dao)
-
-
-ScoreKeeperDep = Annotated[ScoreKeeper, Depends(get_score_keeper)]
 
 
 def get_me_service(
@@ -432,9 +487,10 @@ def get_submission_service(
     evidence_dao: EvidenceDAODep,
     storage: ObjectStorageDep,
     score_keeper: ScoreKeeperDep,
+    assignment_dao: ReviewerAssignmentDAODep,
 ) -> SubmissionService:
     return SubmissionService(
-        submission_dao, round_dao, lecturer_dao, evidence_dao, storage, score_keeper
+        submission_dao, round_dao, lecturer_dao, evidence_dao, storage, score_keeper, assignment_dao
     )
 
 
@@ -446,6 +502,8 @@ def get_entry_service(
     storage: ObjectStorageDep,
     score_keeper: ScoreKeeperDep,
     publication_dao: PublicationDAODep,
+    teaching_offering_dao: TeachingOfferingDAODep,
+    round_dao: EvaluationRoundDAODep,
 ) -> EntryService:
     return EntryService(
         submission_dao,
@@ -455,6 +513,8 @@ def get_entry_service(
         storage,
         score_keeper,
         publication_dao,
+        teaching_offering_dao,
+        round_dao,
     )
 
 
@@ -476,8 +536,9 @@ def get_evidence_service(
     lecturer_dao: LecturerDAODep,
     storage: ObjectStorageDep,
     settings: SettingsDep,
+    round_dao: EvaluationRoundDAODep,
 ) -> EvidenceService:
-    return EvidenceService(evidence_dao, submission_dao, lecturer_dao, storage, settings)
+    return EvidenceService(evidence_dao, submission_dao, lecturer_dao, storage, settings, round_dao)
 
 
 def get_publication_evidence_service(
@@ -509,9 +570,15 @@ def get_verification_service(
     evidence_dao: EvidenceDAODep,
     submission_dao: SubmissionDAODep,
     assignment_dao: ReviewerAssignmentDAODep,
+    lecturer_dao: LecturerDAODep,
 ) -> VerificationService:
     return VerificationService(
-        verification_dao, publication_dao, evidence_dao, submission_dao, assignment_dao
+        verification_dao,
+        publication_dao,
+        evidence_dao,
+        submission_dao,
+        assignment_dao,
+        lecturer_dao,
     )
 
 
@@ -519,10 +586,20 @@ VerificationServiceDep = Annotated[VerificationService, Depends(get_verification
 
 
 def get_reviewer_assignment_service(
-    assignment_dao: ReviewerAssignmentDAODep, lecturer_dao: LecturerDAODep
+    assignment_dao: ReviewerAssignmentDAODep,
+    lecturer_dao: LecturerDAODep,
+    round_dao: EvaluationRoundDAODep,
 ) -> ReviewerAssignmentService:
-    return ReviewerAssignmentService(assignment_dao, lecturer_dao)
+    return ReviewerAssignmentService(assignment_dao, lecturer_dao, round_dao)
 
+
+def get_user_role_service(
+    user_role_dao: UserRoleDAODep, lecturer_dao: LecturerDAODep
+) -> UserRoleService:
+    return UserRoleService(user_role_dao, lecturer_dao)
+
+
+UserRoleServiceDep = Annotated[UserRoleService, Depends(get_user_role_service)]
 
 ReviewerAssignmentServiceDep = Annotated[
     ReviewerAssignmentService, Depends(get_reviewer_assignment_service)

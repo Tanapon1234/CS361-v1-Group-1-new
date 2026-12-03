@@ -34,6 +34,8 @@ from app.v3.controllers import (
     round_controller,
     rubric_controller,
     submission_controller,
+    teaching_offering_controller,
+    user_role_controller,
     verification_controller,
 )
 from app.v3.dependencies import authorize
@@ -64,6 +66,7 @@ for controller in (
     publication_controller,
     publication_evidence_controller,
     lecturer_publication_controller,
+    teaching_offering_controller,
     expertise_controller,
     lecturer_expertise_controller,
     lecturer_work_controller,
@@ -80,6 +83,7 @@ for controller in (
     # verification (V3)
     verification_controller,
     reviewer_assignment_controller,
+    user_role_controller,
     audit_log_controller,
 ):
     api_v3_router.include_router(controller.router)

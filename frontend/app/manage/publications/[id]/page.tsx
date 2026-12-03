@@ -22,15 +22,8 @@ import {
 } from '@/lib/backend/api';
 import { getCurrentUser } from '@/lib/backend/client';
 import { VERIFICATION_LABEL, formatBytes, formatDateTime } from '@/lib/backend/labels';
-import type { VerificationStatus } from '@/types/backend';
 
 export const metadata: Metadata = { title: 'แก้ไขผลงาน' };
-
-const VERIFICATION_TONE: Record<VerificationStatus, string> = {
-  pending: 'border-amber-200 bg-amber-50 text-amber-800',
-  verified: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-  rejected: 'border-brand/30 bg-brand-soft text-brand',
-};
 
 export default async function PublicationPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -47,6 +40,9 @@ export default async function PublicationPage({ params }: { params: Promise<{ id
     settle(listPublicationEvidence(publicationId)),
   ]);
   const status = verification.data?.verification_status;
+  // A publication is reviewed only once a sheet line claims it; before that "pending" means
+  // nothing. A verdict already given still shows.
+  const underReview = verification.data && (verification.data.claimed || status !== 'pending') ? status : undefined;
   const isAuthor = !!mine?.data?.items.some((p) => p.publication_id === publicationId);
   // docs/v2/permissions.md: authors or staff; a verified publication only staff
   const editable = canManageAnyPublication(me) || (isAuthor && status !== 'verified');
@@ -55,10 +51,14 @@ export default async function PublicationPage({ params }: { params: Promise<{ id
     <div className="space-y-6">
       <PageHeader
         title={publication.title}
+        description={
+          underReview
+            ? `${verification.data?.claimed ? 'ผูกกับใบภาระงานแล้ว · ' : ''}${VERIFICATION_LABEL[underReview]}`
+            : undefined
+        }
         back={{ href: '/manage/publications', label: 'ผลงานตีพิมพ์' }}
         actions={
           <>
-            {status ? <Badge className={VERIFICATION_TONE[status]}>{VERIFICATION_LABEL[status]}</Badge> : null}
             {editable ? (
               <ActionForm
                 inline
@@ -73,7 +73,7 @@ export default async function PublicationPage({ params }: { params: Promise<{ id
       />
       {verification.data?.verification_note ? (
         <Notice tone={status === 'rejected' ? 'error' : 'info'}>
-          หมายเหตุจากผู้ตรวจสอบ: {verification.data.verification_note}
+          หมายเหตุจากอาจารย์ผู้ตรวจ: {verification.data.verification_note}
           {verification.data.verified_at ? ` (${formatDateTime(verification.data.verified_at)})` : ''}
           {status === 'rejected' && isAuthor ? ' · แก้ไขแล้วบันทึก ผลงานจะกลับไปรอตรวจสอบอีกครั้ง' : ''}
         </Notice>

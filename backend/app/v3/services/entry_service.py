@@ -2,9 +2,11 @@
 client never sends it, so the formula lives in one place (app/v3/services/scoring.py).
 """
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 from uuid import UUID
+
+from sqlalchemy.exc import IntegrityError
 
 from app.core.exceptions import (
     BadRequestError,
@@ -15,11 +17,13 @@ from app.core.exceptions import (
 )
 from app.v2.models.rubric import RubricItem
 from app.v2.models.submission import Submission, SubmissionEntry
+from app.v3.daos.evaluation_round_dao import EvaluationRoundDAO
 from app.v3.daos.evidence_dao import EvidenceDAO
 from app.v3.daos.lecturer_dao import LecturerDAO
 from app.v3.daos.publication_dao import PublicationDAO
 from app.v3.daos.rubric_dao import RubricDAO
 from app.v3.daos.submission_dao import SubmissionDAO
+from app.v3.daos.teaching_offering_dao import TeachingOfferingDAO
 from app.v3.dtos.common import ListMeta, ListResponse
 from app.v3.dtos.submission_dto import (
     EntryCreateRequest,
@@ -30,9 +34,10 @@ from app.v3.dtos.submission_dto import (
 )
 from app.v3.security import Actor, Role
 from app.v3.services.access import require_owner, require_view_submission
+from app.v3.services.db_errors import is_unique_violation
 from app.v3.services.score_keeper import Rubric, ScoreKeeper
 from app.v3.services.scoring import ENTRY_COLUMNS, validate_entry
-from app.v3.services.workflow import EDITABLE_STATUSES
+from app.v3.services.workflow import EDITABLE_STATUSES, owner_lock_reason
 from app.v3.storage.object_storage import ObjectStorage
 
 
@@ -46,6 +51,8 @@ class EntryService:
         storage: ObjectStorage,
         score_keeper: ScoreKeeper,
         publication_dao: PublicationDAO,
+        teaching_offering_dao: TeachingOfferingDAO,
+        round_dao: EvaluationRoundDAO,
     ) -> None:
         self.submission_dao = submission_dao
         self.rubric_dao = rubric_dao
@@ -54,6 +61,8 @@ class EntryService:
         self.storage = storage
         self.score_keeper = score_keeper
         self.publication_dao = publication_dao
+        self.teaching_offering_dao = teaching_offering_dao
+        self.round_dao = round_dao
 
     def list_entries(
         self, submission_id: UUID, actor: Actor, query: EntryListQuery
@@ -81,6 +90,7 @@ class EntryService:
         values = data.model_dump()
         item = self._check(submission, rubric, values, entry_id=None)
         self._check_publication(submission, values.get("publication_id"))
+        self._check_teaching_offering(submission, values.get("teaching_offering_id"), None)
 
         entry = SubmissionEntry(
             submission_id=submission_id,
@@ -90,7 +100,7 @@ class EntryService:
         )
         result = self.score_keeper.score(entry, item, rubric)
         entry.weight_applied, entry.score = result.weight_applied, result.score
-        entry = self.submission_dao.add(entry)
+        entry = self._save(lambda: self.submission_dao.add(entry))
         self.score_keeper.refresh(submission, rubric, freeze=False)
         return EntryResponse.model_validate(entry)
 
@@ -112,13 +122,15 @@ class EntryService:
         item = self._check(submission, rubric, merged, entry_id=entry.id)
         if "publication_id" in values:
             self._check_publication(submission, values["publication_id"])
+        if "teaching_offering_id" in values:
+            self._check_teaching_offering(submission, values["teaching_offering_id"], entry.id)
 
         result = self.score_keeper.score(SubmissionEntry.model_validate(merged), item, rubric)
         values |= {"weight_applied": result.weight_applied, "score": result.score}
         # A change by anyone but the owner (staff drafting on their behalf) needs the
         # owner's confirmation again, even if it was confirmed before
         values["confirmed_by_owner"] = actor.is_lecturer(submission.lecturer_id)
-        entry = self.submission_dao.update(entry, values)
+        entry = self._save(lambda: self.submission_dao.update(entry, values))
         self.score_keeper.refresh(submission, rubric, freeze=False)
         return EntryResponse.model_validate(entry)
 
@@ -129,6 +141,7 @@ class EntryService:
         require_owner(actor.lecturer_id, submission)
         if submission.status not in EDITABLE_STATUSES:
             raise ConflictError(f"The submission is {submission.status} and can no longer change")
+        self._require_round_takes_work(submission)
         entry = self.submission_dao.update(entry, {"confirmed_by_owner": True})
         return EntryResponse.model_validate(entry)
 
@@ -193,6 +206,47 @@ class EntryService:
         if submission.lecturer_id not in self.publication_dao.get_author_ids(publication_id):
             raise BadRequestError("You can only claim a publication you are an author of")
 
+    def _check_teaching_offering(
+        self, submission: Submission, offering_id: UUID | None, entry_id: UUID | None
+    ) -> None:
+        """A line may claim only a confirmed offering of the sheet's owner, taught in the
+        round's academic year, that no other line claims."""
+        if offering_id is None:
+            return
+        offering = self.teaching_offering_dao.get_by_id(offering_id)
+        if offering is None:
+            raise BadRequestError("teaching_offering_id is not a teaching offering")
+        if offering.lecturer_id != submission.lecturer_id:
+            raise BadRequestError("You can only claim a course you taught yourself")
+        if not offering.confirmed_by_owner:
+            raise BadRequestError(
+                "The lecturer must confirm this offering before it can be claimed"
+            )
+        evaluation_round = self.round_dao.get_by_id(submission.round_id)
+        if (
+            evaluation_round is not None
+            and offering.academic_year != evaluation_round.academic_year
+        ):
+            raise BadRequestError(
+                f"This offering is in academic year {offering.academic_year}, "
+                f"not the round's {evaluation_round.academic_year}"
+            )
+        if (
+            self.teaching_offering_dao.get_claiming_entry(offering_id, exclude_entry_id=entry_id)
+            is not None
+        ):
+            raise ConflictError("This offering is already claimed by another line")
+
+    @staticmethod
+    def _save[T](write: Callable[[], T]) -> T:
+        """A claim race the check above missed ends at the unique index: still a 409."""
+        try:
+            return write()
+        except IntegrityError as exc:
+            if is_unique_violation(exc):
+                raise ConflictError("This offering is already claimed by another line") from exc
+            raise
+
     def _require_submission(self, submission_id: UUID) -> Submission:
         submission = self.submission_dao.get_by_id(submission_id)
         if submission is None:
@@ -220,4 +274,11 @@ class EntryService:
             require_owner(actor.lecturer_id, submission)
         if submission.status not in EDITABLE_STATUSES:
             raise ConflictError(f"The submission is {submission.status} and can no longer change")
+        self._require_round_takes_work(submission)
         return submission
+
+    def _require_round_takes_work(self, submission: Submission) -> None:
+        """Entries change only while the round takes work (workflow.owner_lock_reason)"""
+        reason = owner_lock_reason(self.round_dao.get_by_id(submission.round_id), submission.status)
+        if reason:
+            raise ConflictError(reason)

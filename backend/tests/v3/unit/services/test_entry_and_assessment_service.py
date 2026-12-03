@@ -1,6 +1,6 @@
 """Entry and assessment rules with mocked DAOs."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from unittest.mock import MagicMock, create_autospec
 from uuid import uuid4
@@ -20,14 +20,22 @@ from app.v2.models.enums import (
 from app.v2.models.lecturer import Lecturer
 from app.v2.models.member_position import MemberPosition
 from app.v2.models.rubric import RubricItem, RubricSection, RubricVersion
-from app.v2.models.submission import EntryAssessment, Submission, SubmissionEntry
+from app.v2.models.submission import (
+    EntryAssessment,
+    EvaluationRound,
+    Submission,
+    SubmissionEntry,
+)
+from app.v2.models.teaching_offering import TeachingOffering
 from app.v3.daos.assessment_dao import AssessmentDAO
+from app.v3.daos.evaluation_round_dao import EvaluationRoundDAO
 from app.v3.daos.evidence_dao import EvidenceDAO
 from app.v3.daos.lecturer_dao import LecturerDAO
 from app.v3.daos.member_position_dao import MemberPositionDAO
 from app.v3.daos.publication_dao import PublicationDAO
 from app.v3.daos.rubric_dao import RubricDAO
 from app.v3.daos.submission_dao import SubmissionDAO
+from app.v3.daos.teaching_offering_dao import TeachingOfferingDAO
 from app.v3.dtos.assessment_dto import AssessmentPutRequest
 from app.v3.dtos.submission_dto import EntryCreateRequest
 from app.v3.security import Actor, Role
@@ -80,6 +88,9 @@ def mocks() -> dict[str, MagicMock]:
     lecturer_dao.get_by_id.return_value = ACTOR
     submission_dao = create_autospec(SubmissionDAO, instance=True)
     submission_dao.add.side_effect = lambda entity: entity
+    round_dao = create_autospec(EvaluationRoundDAO, instance=True)
+    # An open round without a deadline unless a test says otherwise
+    round_dao.get_by_id.return_value = EvaluationRound(id=1, academic_year=2567, is_open=True)
     return {
         "submission": submission_dao,
         "lecturer": lecturer_dao,
@@ -87,6 +98,8 @@ def mocks() -> dict[str, MagicMock]:
         "position": create_autospec(MemberPositionDAO, instance=True),
         "keeper": keeper,
         "publication": create_autospec(PublicationDAO, instance=True),
+        "offering": create_autospec(TeachingOfferingDAO, instance=True),
+        "round": round_dao,
     }
 
 
@@ -100,6 +113,8 @@ def entries(mocks: dict[str, MagicMock]) -> EntryService:
         create_autospec(ObjectStorage, instance=True),
         mocks["keeper"],
         mocks["publication"],
+        mocks["offering"],
+        mocks["round"],
     )
 
 
@@ -338,3 +353,128 @@ def test_entry_cannot_claim_a_missing_publication(
 
     with pytest.raises(BadRequestError):
         entries.create_entry(uuid4(), CALLER, EntryCreateRequest(item_id=1, publication_id=7))
+
+
+# --- claiming a teaching offering (#354) -----------------------------------------------
+
+
+def offering(owner: Lecturer = ACTOR, **overrides: object) -> TeachingOffering:
+    values: dict[str, object] = {
+        "lecturer_id": owner.lecturer_id,
+        "entered_by": owner.lecturer_id,
+        "academic_year": 2567,
+        "term": 1,
+        "course_code": "CS361",
+        "confirmed_by_owner": True,
+    }
+    return TeachingOffering(**(values | overrides))
+
+
+@pytest.fixture
+def claimable(mocks: dict[str, MagicMock]) -> TeachingOffering:
+    """A draft sheet of ACTOR in a 2567 round, and an offering that may be claimed."""
+    mocks["submission"].get_by_id.return_value = submission(SubmissionStatus.DRAFT, ACTOR)
+    mocks["submission"].count_entries.return_value = 0
+    mocks["round"].get_by_id.return_value = EvaluationRound(id=1, academic_year=2567, is_open=True)
+    mocks["offering"].get_claiming_entry.return_value = None
+    claimed = offering()
+    mocks["offering"].get_by_id.return_value = claimed
+    return claimed
+
+
+def claim(entries: EntryService, offering_id: object) -> object:
+    return entries.create_entry(
+        uuid4(), CALLER, EntryCreateRequest(item_id=1, teaching_offering_id=offering_id)
+    )
+
+
+def test_entry_can_claim_a_confirmed_offering_of_the_round_year(
+    entries: EntryService, mocks: dict[str, MagicMock], claimable: TeachingOffering
+) -> None:
+    result = claim(entries, claimable.id)
+
+    assert result.teaching_offering_id == claimable.id
+
+
+def test_entry_cannot_claim_a_missing_offering(
+    entries: EntryService, mocks: dict[str, MagicMock], claimable: TeachingOffering
+) -> None:
+    mocks["offering"].get_by_id.return_value = None
+
+    with pytest.raises(BadRequestError, match="not a teaching offering"):
+        claim(entries, uuid4())
+
+
+def test_entry_cannot_claim_someone_elses_offering(
+    entries: EntryService, mocks: dict[str, MagicMock], claimable: TeachingOffering
+) -> None:
+    mocks["offering"].get_by_id.return_value = offering(Lecturer(name_th="อื่น", email="a@x.th"))
+
+    with pytest.raises(BadRequestError, match="taught yourself"):
+        claim(entries, uuid4())
+
+
+def test_entry_cannot_claim_an_unconfirmed_offering(
+    entries: EntryService, mocks: dict[str, MagicMock], claimable: TeachingOffering
+) -> None:
+    mocks["offering"].get_by_id.return_value = offering(confirmed_by_owner=False)
+
+    with pytest.raises(BadRequestError, match="confirm"):
+        claim(entries, uuid4())
+
+
+def test_entry_cannot_claim_an_offering_of_another_year(
+    entries: EntryService, mocks: dict[str, MagicMock], claimable: TeachingOffering
+) -> None:
+    mocks["offering"].get_by_id.return_value = offering(academic_year=2566)
+
+    with pytest.raises(BadRequestError, match="2566"):
+        claim(entries, uuid4())
+
+
+def test_an_offering_claimed_by_another_line_is_a_conflict(
+    entries: EntryService, mocks: dict[str, MagicMock], claimable: TeachingOffering
+) -> None:
+    mocks["offering"].get_claiming_entry.return_value = (object(), object())
+
+    with pytest.raises(ConflictError, match="already claimed"):
+        claim(entries, claimable.id)
+
+    mocks["submission"].add.assert_not_called()
+
+
+PAST = datetime(2020, 1, 1, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("evaluation_round", "message"),
+    [
+        (EvaluationRound(id=1, is_open=False), "ปิดแล้ว"),
+        (EvaluationRound(id=1, is_open=True, submit_due_at=PAST), "เลยกำหนดส่ง"),
+    ],
+)
+def test_no_entry_on_a_draft_once_the_round_stops_taking_work(
+    entries: EntryService,
+    mocks: dict[str, MagicMock],
+    evaluation_round: EvaluationRound,
+    message: str,
+) -> None:
+    mocks["submission"].get_by_id.return_value = submission(SubmissionStatus.DRAFT, ACTOR)
+    mocks["submission"].count_entries.return_value = 0
+    mocks["round"].get_by_id.return_value = evaluation_round
+
+    with pytest.raises(ConflictError, match=message):
+        entries.create_entry(uuid4(), CALLER, EntryCreateRequest(item_id=1))
+    mocks["submission"].add.assert_not_called()
+
+
+def test_a_returned_sheet_stays_fixable_after_the_deadline(
+    entries: EntryService, mocks: dict[str, MagicMock]
+) -> None:
+    mocks["submission"].get_by_id.return_value = submission(SubmissionStatus.RETURNED, ACTOR)
+    mocks["submission"].count_entries.return_value = 0
+    mocks["round"].get_by_id.return_value = EvaluationRound(id=1, is_open=True, submit_due_at=PAST)
+
+    result = entries.create_entry(uuid4(), CALLER, EntryCreateRequest(item_id=1))
+
+    assert result.score == Decimal(200)

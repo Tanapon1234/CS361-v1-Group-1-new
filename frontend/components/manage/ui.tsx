@@ -1,3 +1,14 @@
+import { CountBadge } from '@/components/manage/count-badge';
+import {
+  BadgeCheck,
+  ClipboardList,
+  Landmark,
+  PencilLine,
+  Send,
+  Undo2,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
@@ -13,15 +24,21 @@ export const inputClass =
   'w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted/60 focus:border-brand focus:outline-none disabled:bg-surface-alt disabled:text-ink-muted';
 
 export const buttonClass =
-  'inline-flex items-center justify-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-brand px-4 py-2 sm:min-h-0 text-sm font-semibold text-white transition-[background-color,transform] duration-150 hover:bg-brand-hover active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60';
 
 export const secondaryButtonClass =
-  'inline-flex items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-sm font-semibold text-ink transition-colors hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 sm:min-h-0 text-sm font-semibold text-ink transition-[color,background-color,border-color,transform] duration-150 hover:border-brand hover:text-brand active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60';
 
 export const dangerButtonClass =
-  'inline-flex items-center justify-center gap-1.5 rounded-lg border border-brand/30 bg-surface px-3 py-1.5 text-sm font-semibold text-brand transition-colors hover:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-60';
+  'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-brand/30 bg-surface px-3 py-1.5 sm:min-h-0 text-sm font-semibold text-brand transition-[background-color,transform] duration-150 hover:bg-brand-soft active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60';
 
 export const linkClass = 'font-semibold text-brand hover:underline';
+
+/** A list row that tints on hover, the tint running a little past the text on both sides */
+export const rowHoverClass =
+  'relative isolate before:pointer-events-none before:absolute before:inset-y-1 before:-inset-x-3 before:-z-10 before:rounded-xl before:transition-colors before:duration-150 hover:before:bg-line-soft/70';
+/** A link that is the main tap target of a list row: 40px tall on phone widths */
+export const rowLinkClass = `${linkClass} inline-flex min-h-10 items-center sm:min-h-0`;
 
 export function PageHeader({
   title,
@@ -43,10 +60,7 @@ export function PageHeader({
       ) : null}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="flex items-center gap-2.5 text-2xl font-bold text-ink">
-            <span className="h-6 w-1.5 rounded-full bg-brand" aria-hidden="true" />
-            {title}
-          </h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
           {description ? <p className="mt-2 text-sm text-ink-muted">{description}</p> : null}
         </div>
         {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
@@ -69,10 +83,10 @@ export function Section({
   id?: string;
 }) {
   return (
-    <section id={id} className="rounded-xl border border-line bg-surface p-5 shadow-sm sm:p-6">
+    <section id={id} className="border-t border-line pt-5 sm:pt-6">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-base font-bold text-ink">{title}</h2>
+          <h2 className="text-base font-semibold text-ink">{title}</h2>
           {description ? <p className="mt-1 text-xs text-ink-muted">{description}</p> : null}
         </div>
         {actions}
@@ -101,7 +115,7 @@ export function Modal({
         className="w-full max-w-xl rounded-xl border border-line bg-surface p-5 shadow-lg sm:p-6"
       >
         <div className="mb-4 flex items-start justify-between gap-3">
-          <h2 className="text-base font-bold text-ink">{title}</h2>
+          <h2 className="text-base font-semibold text-ink">{title}</h2>
           <Link href={closeHref} aria-label="ปิด" className="text-ink-muted hover:text-brand">
             ✕
           </Link>
@@ -181,24 +195,34 @@ export function EmptyNote({ children }: { children: ReactNode }) {
   );
 }
 
-const STATUS_TONE: Record<SubmissionStatus, string> = {
-  draft: 'bg-surface-alt text-ink-muted border-line',
-  submitted: 'bg-sky-50 text-sky-800 border-sky-200',
-  assessing: 'bg-amber-50 text-amber-800 border-amber-200',
-  dept_review: 'bg-violet-50 text-violet-800 border-violet-200',
-  returned: 'bg-brand-soft text-brand border-brand/30',
-  dept_approved: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-  sent_to_faculty: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+/** Icon and pill colours per sheet status */
+const STATUS_LOOK: Record<SubmissionStatus, { icon: LucideIcon; tone: string }> = {
+  draft: { icon: PencilLine, tone: 'bg-zinc-100 text-zinc-700 ring-zinc-500/20' },
+  submitted: { icon: Send, tone: 'bg-sky-50 text-sky-800 ring-sky-600/20' },
+  assessing: { icon: ClipboardList, tone: 'bg-amber-50 text-amber-800 ring-amber-600/25' },
+  dept_review: { icon: Users, tone: 'bg-violet-50 text-violet-800 ring-violet-600/20' },
+  returned: { icon: Undo2, tone: 'bg-red-50 text-red-700 ring-red-600/20' },
+  dept_approved: { icon: BadgeCheck, tone: 'bg-emerald-50 text-emerald-800 ring-emerald-600/20' },
+  sent_to_faculty: { icon: Landmark, tone: 'bg-emerald-50 text-emerald-900 ring-emerald-700/25' },
 };
 
+/** A sheet's status as a small pill: line icon plus word, the word carries the meaning */
 export function StatusBadge({ status }: { status: SubmissionStatus }) {
-  return <Badge className={STATUS_TONE[status]}>{SUBMISSION_STATUS_LABEL[status]}</Badge>;
+  const { icon: Icon, tone } = STATUS_LOOK[status];
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ring-1 ring-inset ${tone}`}
+    >
+      <Icon aria-hidden size={14} strokeWidth={1.75} className="shrink-0" />
+      {SUBMISSION_STATUS_LABEL[status]}
+    </span>
+  );
 }
 
 export function Badge({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${
+      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium whitespace-nowrap ${
         className || 'border-line bg-surface-alt text-ink-muted'
       }`}
     >
@@ -209,9 +233,9 @@ export function Badge({ children, className = '' }: { children: ReactNode; class
 
 export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: ReactNode }) {
   return (
-    <div className="rounded-xl border border-line bg-surface-alt px-4 py-3">
+    <div className="border-l-2 border-line py-0.5 pl-4">
       <p className="text-xs font-medium text-ink-muted">{label}</p>
-      <p className="mt-1 text-xl font-bold text-ink">{value}</p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums text-ink">{value}</p>
       {hint ? <p className="mt-0.5 text-xs text-ink-muted">{hint}</p> : null}
     </div>
   );
@@ -220,9 +244,9 @@ export function Stat({ label, value, hint }: { label: string; value: ReactNode; 
 /** Horizontal scroll on small screens instead of squeezing columns */
 export function Table({ head, children }: { head: ReactNode[]; children: ReactNode }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-line">
+    <div className="overflow-x-auto border-y border-line">
       <table className="w-full min-w-[40rem] text-left text-sm">
-        <thead className="bg-surface-alt text-xs font-semibold text-ink-muted">
+        <thead className="border-b border-line text-xs font-medium text-ink-muted">
           <tr>
             {head.map((cell, index) => (
               <th key={index} scope="col" className="px-3 py-2.5">
@@ -231,17 +255,25 @@ export function Table({ head, children }: { head: ReactNode[]; children: ReactNo
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-line-soft">{children}</tbody>
+        <tbody className="divide-y divide-line-soft [&>tr]:transition-colors [&>tr]:duration-150 [&>tr:hover]:bg-line-soft/50">
+          {children}
+        </tbody>
       </table>
     </div>
   );
 }
 
 export function Td({ children, className = '' }: { children?: ReactNode; className?: string }) {
-  return <td className={`px-3 py-2.5 align-top ${className}`}>{children}</td>;
+  return <td className={`px-3 py-2.5 align-top tabular-nums ${className}`}>{children}</td>;
 }
 
-export function Tabs({ items, current }: { items: { href: string; label: string }[]; current: string }) {
+export function Tabs({
+  items,
+  current,
+}: {
+  items: { href: string; label: string; badge?: { count: number; label: string } }[];
+  current: string;
+}) {
   return (
     <nav aria-label="แท็บ" className="mb-6 flex gap-1 overflow-x-auto border-b border-line">
       {items.map((item) => (
@@ -249,13 +281,14 @@ export function Tabs({ items, current }: { items: { href: string; label: string 
           key={item.href}
           href={item.href}
           aria-current={item.href === current ? 'page' : undefined}
-          className={
+          className={`inline-flex items-center gap-1.5 ${
             item.href === current
-              ? '-mb-px border-b-2 border-brand px-4 py-2 text-sm font-bold whitespace-nowrap text-brand'
+              ? '-mb-px border-b-2 border-brand px-4 py-2 text-sm font-semibold whitespace-nowrap text-brand'
               : 'px-4 py-2 text-sm font-medium whitespace-nowrap text-ink-muted hover:text-brand'
-          }
+          }`}
         >
           {item.label}
+          {item.badge && item.badge.count > 0 ? <CountBadge {...item.badge} /> : null}
         </Link>
       ))}
     </nav>

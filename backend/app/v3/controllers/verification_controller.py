@@ -6,10 +6,12 @@ from fastapi import APIRouter, Query
 
 from app.v3.controllers.params import EvidenceId, PublicationId
 from app.v3.dependencies import CurrentActorDep, VerificationServiceDep
-from app.v3.dtos.common import PageResponse
+from app.v3.dtos.common import ListMeta, ListResponse, PageResponse
 from app.v3.dtos.verification_dto import (
     EvidenceQueueItem,
     PublicationQueueItem,
+    PublicationVerificationResponse,
+    ReviewAssignmentItem,
     VerificationPutRequest,
     VerificationQueueQuery,
     VerificationResponse,
@@ -21,7 +23,7 @@ router = APIRouter(tags=["verification"])
 @router.get("/publications/{publication_id}/verification")
 def get_publication_verification(
     publication_id: PublicationId, service: VerificationServiceDep
-) -> VerificationResponse:
+) -> PublicationVerificationResponse:
     return service.get_publication_verification(publication_id)
 
 
@@ -74,3 +76,13 @@ def list_evidence_verification_queue(
     """Uploaded evidence files in a verification status (default `pending`), oldest
     first. A plain reviewer sees only lecturers they are assigned to (V4 #293)."""
     return service.list_evidence_queue(actor, query)
+
+
+@router.get("/verifications/assignments")
+def list_my_review_assignments(
+    actor: CurrentActorDep, service: VerificationServiceDep
+) -> ListResponse[ReviewAssignmentItem]:
+    """The caller's active assignments, newest round first: each lecturer with their sheet
+    and its status, so the reviewer sees whose sheet is waiting for them."""
+    items = service.list_assignments(actor)
+    return ListResponse(items=items, meta=ListMeta(count=len(items)))

@@ -1,14 +1,38 @@
 import type { Metadata } from 'next';
 
-import { createReviewerAssignment, deleteReviewerAssignment } from '@/app/manage/actions/review';
+import { createReviewerAssignments, deleteReviewerAssignment } from '@/app/manage/actions/review';
 import { ActionForm } from '@/components/manage/action-form';
-import { EmptyNote, Field, inputClass, Notice, PageHeader, Section, Table, Td } from '@/components/manage/ui';
+import { ReviewerAssignForm } from '@/components/manage/reviewer-assign-form';
+import { Badge, EmptyNote, Notice, PageHeader, Section } from '@/components/manage/ui';
 import { isExecutive } from '@/lib/auth/permissions';
-import { listLecturers, listReviewerAssignments, MAX_PAGE, settle } from '@/lib/backend/api';
+import { listLecturers, listReviewerAssignments, listRoundsWithState, MAX_PAGE, settle } from '@/lib/backend/api';
 import { getCurrentUser } from '@/lib/backend/client';
-import { formatDateTime } from '@/lib/backend/labels';
+import { formatDate, formatDateTime } from '@/lib/backend/labels';
+import type { ReviewerAssignment } from '@/types/backend';
 
 export const metadata: Metadata = { title: 'มอบหมายผู้ตรวจ' };
+
+/** Round first, then one card per reviewer inside it, so a phone reads "in this round, who reviews whom".
+ * `roundOrder` is the newest-first order of the rounds list. */
+function groupByRound(assignments: ReviewerAssignment[], roundOrder: Map<number, number>) {
+  const rounds = new Map<number, { name: string; reviewers: Map<string, { name: string; rows: ReviewerAssignment[] }> }>();
+  for (const assignment of assignments) {
+    const round = rounds.get(assignment.round_id) ?? { name: assignment.round_name_th, reviewers: new Map() };
+    const reviewer = round.reviewers.get(assignment.reviewer_id) ?? { name: assignment.reviewer_name_th, rows: [] };
+    reviewer.rows.push(assignment);
+    round.reviewers.set(assignment.reviewer_id, reviewer);
+    rounds.set(assignment.round_id, round);
+  }
+  return [...rounds.entries()]
+    .map(([id, round]) => ({
+      id,
+      name: round.name,
+      reviewers: [...round.reviewers.entries()]
+        .map(([reviewerId, reviewer]) => ({ id: reviewerId, ...reviewer }))
+        .sort((x, y) => x.name.localeCompare(y.name, 'th')),
+    }))
+    .sort((x, y) => (roundOrder.get(x.id) ?? 1e9) - (roundOrder.get(y.id) ?? 1e9));
+}
 
 export default async function ReviewAssignmentsPage() {
   const me = await getCurrentUser();
@@ -16,81 +40,95 @@ export default async function ReviewAssignmentsPage() {
     return (
       <div className="space-y-6">
         <PageHeader title="มอบหมายผู้ตรวจ" />
-        <Notice tone="error">หน้านี้สำหรับผู้บริหารเท่านั้น</Notice>
+        <Notice tone="error">หน้านี้สำหรับหัวหน้าสาขาเท่านั้น</Notice>
       </div>
     );
   }
 
-  const [lecturers, assignments] = await Promise.all([
+  const [lecturers, rounds, assignments] = await Promise.all([
     listLecturers({ is_active: true, limit: MAX_PAGE }),
+    listRoundsWithState(),
     settle(listReviewerAssignments()),
   ]);
+  const roundOrder = new Map(rounds.map(({ round }, index) => [round.id, index]));
+  const groups = groupByRound(assignments.data?.items ?? [], roundOrder);
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="มอบหมายผู้ตรวจ"
-        description="กำหนดว่าผู้ตรวจสอบคนไหนดูแลผลงาน/หลักฐานของอาจารย์คนไหน อาจารย์หนึ่งคนมีผู้ตรวจได้หลายคน"
+        description="เลือกอาจารย์ผู้ตรวจ 1 คน แล้วติ๊กอาจารย์ที่ต้องถูกตรวจได้หลายคนในรอบประเมินเดียวกัน การมอบหมายมีผลจนกว่ารอบจะปิดหรือหมดเวลาส่ง"
       />
 
       <Section title="มอบหมายใหม่">
-        <ActionForm
-          action={createReviewerAssignment}
-          submitLabel="มอบหมาย"
-          resetOnSuccess
-          className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end"
-        >
-          <Field label="ผู้ตรวจสอบ (reviewer)">
-            <select name="reviewer_id" required className={inputClass}>
-              <option value="" disabled>
-                เลือกอาจารย์
-              </option>
-              {lecturers.items.map((lecturer) => (
-                <option key={lecturer.lecturer_id} value={lecturer.lecturer_id}>
-                  {lecturer.name_th}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="อาจารย์ที่ต้องถูกตรวจ (reviewee)">
-            <select name="reviewee_id" required className={inputClass}>
-              <option value="" disabled>
-                เลือกอาจารย์
-              </option>
-              {lecturers.items.map((lecturer) => (
-                <option key={lecturer.lecturer_id} value={lecturer.lecturer_id}>
-                  {lecturer.name_th}
-                </option>
-              ))}
-            </select>
-          </Field>
-        </ActionForm>
+        <ReviewerAssignForm
+          action={createReviewerAssignments}
+          lecturers={lecturers.items.map((lecturer) => ({
+            id: lecturer.lecturer_id,
+            name: lecturer.name_th,
+            email: lecturer.email,
+          }))}
+          rounds={rounds.map(({ round, state }) => ({
+            id: round.id,
+            name: round.name_th,
+            state,
+            period: `${formatDate(round.period_start)} – ${formatDate(round.period_end)}`,
+            deadline: round.submit_due_at
+              ? `ส่งภายใน ${formatDateTime(round.submit_due_at)}`
+              : 'ไม่กำหนดวันส่ง',
+          }))}
+        />
       </Section>
 
-      <Section title="การมอบหมายทั้งหมด">
+      <Section title="การมอบหมายทั้งหมด" description="เฉพาะรอบที่ยังเปิดรับอยู่">
         {assignments.error ? (
           <Notice tone="error">{assignments.error}</Notice>
-        ) : !assignments.data?.items.length ? (
-          <EmptyNote>ยังไม่มีการมอบหมาย</EmptyNote>
+        ) : groups.length === 0 ? (
+          <EmptyNote>ยังไม่มีการมอบหมายในรอบที่เปิดอยู่</EmptyNote>
         ) : (
-          <Table head={['ผู้ตรวจสอบ', 'อาจารย์ที่ถูกตรวจ', 'มอบหมายเมื่อ', '']}>
-            {assignments.data.items.map((assignment) => (
-              <tr key={assignment.id}>
-                <Td>{assignment.reviewer_name_th}</Td>
-                <Td>{assignment.reviewee_name_th}</Td>
-                <Td className="whitespace-nowrap">{formatDateTime(assignment.created_at)}</Td>
-                <Td>
-                  <ActionForm
-                    inline
-                    variant="danger"
-                    submitLabel="ยกเลิก"
-                    confirmText={`ยกเลิกการมอบหมาย ${assignment.reviewer_name_th} ตรวจ ${assignment.reviewee_name_th}?`}
-                    action={deleteReviewerAssignment.bind(null, assignment.id)}
-                  />
-                </Td>
-              </tr>
+          <div className="space-y-4">
+            {groups.map((round, index) => (
+              // Newest round open, the others folded
+              <details key={round.id} open={index === 0} className="group overflow-hidden rounded-xl border border-line">
+                <summary className="flex cursor-pointer list-none items-start justify-between gap-3 bg-surface-alt px-4 py-4">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-ink">{round.name}</p>
+                  </div>
+                  <span aria-hidden className="mt-1 shrink-0 text-ink-muted transition-transform group-open:rotate-180">
+                    ▾
+                  </span>
+                </summary>
+                <div className="space-y-3 p-3 sm:p-4">
+                  {round.reviewers.map((reviewer) => (
+                    <article key={reviewer.id} className="overflow-hidden rounded-lg border border-line-soft">
+                      <header className="flex items-center justify-between gap-3 border-b border-line-soft px-4 py-3">
+                        <div className="min-w-0">
+                          <p className="text-xs text-ink-muted">อาจารย์ผู้ตรวจ</p>
+                          <p className="truncate font-semibold text-ink">{reviewer.name}</p>
+                        </div>
+                        <Badge>{reviewer.rows.length} คน</Badge>
+                      </header>
+                      <ul className="divide-y divide-line-soft">
+                        {reviewer.rows.map((assignment) => (
+                          <li key={assignment.id} className="flex min-h-14 items-center justify-between gap-3 px-4 py-2">
+                            <p className="min-w-0 text-sm text-ink">{assignment.reviewee_name_th}</p>
+                            <ActionForm
+                              inline
+                              large
+                              variant="danger"
+                              submitLabel="ยกเลิก"
+                              confirmText={`ยกเลิกการมอบหมาย ${assignment.reviewer_name_th} ตรวจ ${assignment.reviewee_name_th} (${assignment.round_name_th})?`}
+                              action={deleteReviewerAssignment.bind(null, assignment.id)}
+                            />
+                          </li>
+                        ))}
+                      </ul>
+                    </article>
+                  ))}
+                </div>
+              </details>
             ))}
-          </Table>
+          </div>
         )}
       </Section>
     </div>

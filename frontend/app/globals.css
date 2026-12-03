@@ -46,6 +46,303 @@ body {
   border-radius: 4px;
 }
 
+/* เมนูลิ้นชักบนมือถือ (components/manage/sidebar.tsx): เลื่อนจากขอบซ้ายที่ปุ่มอยู่
+   ใช้ transform อย่างเดียว เข้า 220ms ออก 160ms เส้นโค้ง ease-out เดียวกันทั้งระบบ */
+.manage-drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  margin: 0;
+  width: min(20rem, 85vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px)
+    env(safe-area-inset-left, 0px);
+  border: 0;
+  border-right: 1px solid var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  transform: translateX(-100%);
+  transition:
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1),
+    overlay 160ms allow-discrete,
+    display 160ms allow-discrete;
+}
+.manage-drawer[open] {
+  transform: translateX(0);
+  transition-duration: 220ms;
+}
+@starting-style {
+  .manage-drawer[open] {
+    transform: translateX(-100%);
+  }
+}
+.manage-drawer::backdrop {
+  background: rgb(35 31 32 / 0);
+  transition:
+    background-color 160ms cubic-bezier(0.23, 1, 0.32, 1),
+    overlay 160ms allow-discrete,
+    display 160ms allow-discrete;
+}
+.manage-drawer[open]::backdrop {
+  background: rgb(35 31 32 / 0.35);
+}
+@starting-style {
+  .manage-drawer[open]::backdrop {
+    background: rgb(35 31 32 / 0);
+  }
+}
+/* วงแหวนคะแนนในแผง "ต้องทำตอนนี้" (components/manage/next-task.tsx): กวาดเข้าครั้งเดียวตอนโหลด */
+@keyframes score-ring-fill {
+  from {
+    stroke-dashoffset: var(--ring-from);
+  }
+}
+.score-ring {
+  animation: score-ring-fill 900ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+
+/* เส้นขั้นตอนของใบในแผง "ต้องทำตอนนี้" (SheetTrack ใน round-sheet-list.tsx):
+   เส้นวิ่งเติมจากขั้นแรกถึงขั้นปัจจุบัน แล้วจุดขั้นปัจจุบันกระเพื่อมครั้งเดียว ใช้ transform/opacity เท่านั้น */
+@keyframes sheet-track-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+.sheet-track-fill {
+  animation: sheet-track-fill 600ms cubic-bezier(0.23, 1, 0.32, 1) 150ms backwards;
+}
+@keyframes sheet-track-ripple {
+  from {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  to {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+.sheet-track-ripple {
+  opacity: 0;
+  animation: sheet-track-ripple 900ms cubic-bezier(0.23, 1, 0.32, 1) 650ms backwards;
+}
+
+/* แถวรอบประเมิน (RoundSheetList): แถวค่อย ๆ ลงตำแหน่งทีละแถว ห่างกันแถวละ 60ms */
+@keyframes round-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.round-row {
+  animation: round-row-in 320ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+
+/* ตัวเลขวันที่เหลือนับขึ้นจากศูนย์ครั้งเดียว: ใช้ @property ให้ตัวแปรจำนวนเต็มเคลื่อนได้ แล้วแสดงผ่าน counter */
+@property --count {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 0;
+}
+@keyframes count-up {
+  from {
+    --count: 0;
+  }
+}
+.count-up {
+  --count: var(--to);
+  counter-reset: days var(--count);
+  animation: count-up 900ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 60ms + 120ms);
+}
+.count-up::after {
+  content: counter(days);
+}
+
+/* แถบสี่ช่องของใบ: เติมทีละช่องจากซ้าย */
+@keyframes meter-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+.meter-fill {
+  transform-origin: left;
+  animation: meter-fill 380ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+  animation-delay: var(--d, 0ms);
+}
+
+/* ป้าย "กำลังดูอยู่ด้านบน" ในแถวรอบที่แผงด้านบนกำลังแสดง: เลื่อนเข้าจากซ้ายเล็กน้อย */
+@keyframes focus-mark-in {
+  from {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+}
+.focus-mark {
+  animation: focus-mark-in 220ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* หน้าหลังไม่เลื่อนตามตอนเปิดลิ้นชัก */
+html:has(.manage-drawer[open]) {
+  overflow: hidden;
+}
+
+/* หน้าสรุปภาระงาน: แท่งโตจากฐาน และแถบมาตรวัดเติมจากซ้าย ครั้งเดียวตอนโหลด */
+@keyframes round-bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+.round-bar {
+  transform-origin: bottom;
+  animation: round-bar-grow 420ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+@keyframes summary-meter-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+.summary-meter {
+  transform-origin: left;
+  animation: summary-meter-fill 420ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+/* แถบวิชาในตารางสอน: ยืดจากเวลาเริ่มครั้งเดียวตอนโหลด */
+.timetable-bar {
+  transform-origin: left;
+  animation: summary-meter-fill 360ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+
+/* วงแหวนคะแนน: ส่วนที่ได้แล้ววาดจากด้านบนตามเข็มครั้งเดียวตอนโหลด */
+@keyframes score-ring-draw {
+  from {
+    stroke-dasharray: 0 var(--ring);
+  }
+}
+.score-ring-arc {
+  animation: score-ring-draw 800ms cubic-bezier(0.65, 0, 0.35, 1) 100ms backwards;
+}
+
+/* ช่องหน่วยกิตสอนเติมทีละช่อง */
+@keyframes credit-slot-in {
+  from {
+    opacity: 0;
+    transform: scaleY(0.4);
+  }
+}
+.credit-slot {
+  animation: credit-slot-in 260ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+
+/* หมวดในรายการของหน้าสรุป: กางและพับแบบนุ่ม (เบราว์เซอร์ที่ไม่รองรับก็เปิดทันทีตามปกติ) */
+.entry-group {
+  interpolate-size: allow-keywords;
+}
+.entry-group::details-content {
+  block-size: 0;
+  overflow: hidden;
+  transition:
+    block-size 220ms cubic-bezier(0.23, 1, 0.32, 1),
+    content-visibility 220ms allow-discrete;
+}
+.entry-group[open]::details-content {
+  block-size: auto;
+}
+
+/* หน้าต่างเพิ่มรายการ: เข้า 200ms ลอยขึ้นจาก 6px ออกเร็วกว่า 150ms */
+.entry-dialog {
+  opacity: 0;
+  transform: translateY(6px) scale(0.98);
+  transition:
+    opacity 150ms ease-in,
+    transform 150ms ease-in,
+    overlay 150ms allow-discrete,
+    display 150ms allow-discrete;
+}
+.entry-dialog[open] {
+  opacity: 1;
+  transform: none;
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+}
+@starting-style {
+  .entry-dialog[open] {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+.entry-dialog::backdrop {
+  background-color: rgb(35 31 32 / 0);
+  transition:
+    background-color 150ms ease-in,
+    overlay 150ms allow-discrete,
+    display 150ms allow-discrete;
+}
+.entry-dialog[open]::backdrop {
+  background-color: rgb(35 31 32 / 0.4);
+  transition-duration: 200ms;
+}
+@starting-style {
+  .entry-dialog[open]::backdrop {
+    background-color: rgb(35 31 32 / 0);
+  }
+}
+/* ปุ่มเพิ่มรายการติดขอบล่างของหน้าต่างเสมอ ไม่ต้องเลื่อนหา */
+.entry-dialog-body [data-submit-row] {
+  position: sticky;
+  bottom: 0;
+  margin-inline: -1rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--color-line-soft);
+  background: var(--color-surface);
+}
+@media (min-width: 40rem) {
+  .entry-dialog-body [data-submit-row] {
+    margin-inline: -1.5rem;
+    padding-inline: 1.5rem;
+  }
+}
+:root:has(.entry-dialog[open]) {
+  overflow: hidden;
+}
+
+/* ช่องที่ขึ้นมาหลังเลือกประเภทงาน */
+@keyframes entry-step-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.entry-step {
+  animation: entry-step-in 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+/* หน้าเกณฑ์: กดไปยังหมวดแล้วหัวหมวดมีพื้นจาง ๆ ขึ้นมาแล้วค่อย ๆ หายไป ให้รู้ว่ามาถึงตรงไหน */
+@keyframes criteria-target-fade {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.criteria-category:target .criteria-category-head::before {
+  content: "";
+  position: absolute;
+  inset: -8px -12px;
+  z-index: -1;
+  border-radius: 10px;
+  background: var(--color-brand-soft);
+  opacity: 0;
+  animation: criteria-target-fade 1800ms cubic-bezier(0.65, 0, 0.35, 1) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .criteria-category:target .criteria-category-head::before {
+    animation: none;
+  }
+}
+
 /* ผู้ใช้ที่ตั้งค่า reduce motion จะไม่เจอ animation ใด ๆ */
 @media (prefers-reduced-motion: reduce) {
   *,

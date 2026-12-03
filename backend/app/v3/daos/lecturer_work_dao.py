@@ -33,6 +33,11 @@ class LecturerWorkDAO(ABC):
         """Entries of every submission of the lecturer, newest round first."""
 
     @abstractmethod
+    def list_rounds(self, lecturer_id: UUID) -> Sequence[tuple[EvaluationRound, Submission | None]]:
+        """Every round with the lecturer's submission in it (None when there is none), newest
+        first."""
+
+    @abstractmethod
     def list_publications(
         self,
         lecturer_id: UUID,

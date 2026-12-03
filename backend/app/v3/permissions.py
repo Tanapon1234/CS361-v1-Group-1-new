@@ -19,15 +19,22 @@ DEPARTMENT_SIGNERS = frozenset({PositionCode.DEPT_CHAIR, PositionCode.DEPT_COMMI
 
 @dataclass(frozen=True, slots=True)
 class Rule:
-    """Allowed when any part matches. Admin is always allowed (Actor.has_any)."""
+    """Allowed when any part matches. Admin is always allowed (Actor.has_any), unless the
+    rule is `strict`: then only a caller who really holds one of the roles passes."""
 
     roles: frozenset[Role] = frozenset()
+    strict: bool = False
     anyone: bool = False  # every signed-in caller
     self_param: str | None = None  # path parameter that is the caller's own lecturer_id
     positions: frozenset[PositionCode] = field(default_factory=frozenset)
 
     def allows(self, actor: Actor, path_params: Mapping[str, Any]) -> bool:
-        if self.anyone or actor.has_any(*self.roles):
+        if self.anyone:
+            return True
+        if self.strict:
+            if any(role in actor.roles for role in self.roles):
+                return True
+        elif actor.has_any(*self.roles):
             return True
         own = self.self_param is not None and actor.lecturer_id is not None
         if own and str(path_params.get(self.self_param)) == str(actor.lecturer_id):
@@ -36,9 +43,13 @@ class Rule:
 
 
 SIGNED_IN = Rule(anyone=True)
-REVIEWERS = Rule(roles=frozenset({Role.REVIEWER}))
+# Verifying is for the assigned reviewer alone: not admin, not executive (they may only read)
+REVIEWERS = Rule(roles=frozenset({Role.REVIEWER}), strict=True)
 EXECUTIVE = Rule(roles=frozenset({Role.EXECUTIVE}))
 ADMIN = Rule(roles=frozenset({Role.ADMIN}))
+# Creating a teaching offering: the lecturer, an admin, or staff (of the lecturer's department,
+# checked in TeachingOfferingService)
+SELF_OR_STAFF = Rule(roles=frozenset({Role.STAFF}), self_param="lecturer_id")
 # STAFF has no master-data create/edit rights (view-only, department-scoped in services);
 # that leaves only admin, or the lecturer acting on their own record
 SELF_OR_ADMIN = Rule(self_param="lecturer_id")
@@ -95,6 +106,15 @@ ROUTE_RULES: dict[tuple[str, str], Rule] = {
     ("GET", "/publications/{publication_id}"): SIGNED_IN,
     ("PATCH", "/publications/{publication_id}"): SIGNED_IN,
     ("DELETE", "/publications/{publication_id}"): SIGNED_IN,
+    # teaching offerings (V4 #354): TeachingOfferingService decides who reads whose (owner,
+    # executive, admin, department signers and staff of the department, an assigned reviewer)
+    # and that staff act only for their own department (pending the owner's confirmation)
+    ("GET", "/lecturers/{lecturer_id}/teaching-offerings"): SIGNED_IN,
+    ("POST", "/lecturers/{lecturer_id}/teaching-offerings"): SELF_OR_STAFF,
+    ("GET", "/teaching-offerings/{offering_id}"): SIGNED_IN,
+    ("PATCH", "/teaching-offerings/{offering_id}"): SIGNED_IN,
+    ("DELETE", "/teaching-offerings/{offering_id}"): SIGNED_IN,
+    ("POST", "/teaching-offerings/{offering_id}/confirm"): SIGNED_IN,
     # publication evidence (V4 FR4): author or staff edit (PublicationEvidenceService),
     # same visibility as the publication itself
     ("GET", "/publications/{publication_id}/evidence"): SIGNED_IN,
@@ -183,6 +203,7 @@ ROUTE_RULES: dict[tuple[str, str], Rule] = {
     ("PUT", "/evidence/{evidence_id}/verification"): REVIEWERS,
     ("GET", "/verifications/publications"): REVIEWERS,
     ("GET", "/verifications/evidence"): REVIEWERS,
+    ("GET", "/verifications/assignments"): REVIEWERS,
     # audit log (006)
     ("GET", "/audit-log"): ADMIN,
     # reviewer assignment (V4 #293): executive assigns; a plain reviewer only lists
@@ -191,6 +212,10 @@ ROUTE_RULES: dict[tuple[str, str], Rule] = {
     ("GET", "/reviewer-assignments"): Rule(roles=frozenset({Role.EXECUTIVE, Role.REVIEWER})),
     ("POST", "/reviewer-assignments"): EXECUTIVE,
     ("DELETE", "/reviewer-assignments/{assignment_id}"): EXECUTIVE,
+    # roles granted in the app (013): admin only; reviewer is not stored, it is derived
+    ("GET", "/user-roles"): ADMIN,
+    ("POST", "/user-roles"): ADMIN,
+    ("DELETE", "/user-roles/{lecturer_id}/{role}"): ADMIN,
 }
 
 

@@ -7,7 +7,7 @@ from uuid import uuid4
 import pytest
 
 from app.core.exceptions import ForbiddenError
-from app.v2.models.enums import AcademicRank, PositionCode
+from app.v2.models.enums import AcademicRank, PositionCode, SubmissionStatus
 from app.v2.models.lecturer import Lecturer
 from app.v2.models.publication import Publication
 from app.v2.models.submission import Submission
@@ -16,6 +16,7 @@ from app.v3.daos.evaluation_round_dao import EvaluationRoundDAO
 from app.v3.daos.evidence_dao import EvidenceDAO
 from app.v3.daos.lecturer_dao import LecturerDAO
 from app.v3.daos.publication_dao import PublicationDAO
+from app.v3.daos.reviewer_assignment_dao import ReviewerAssignmentDAO
 from app.v3.daos.submission_dao import SubmissionDAO
 from app.v3.dtos.lecturer_dto import LecturerUpdateRequest
 from app.v3.dtos.publication_dto import PublicationCreateRequest, PublicationUpdateRequest
@@ -73,6 +74,54 @@ def test_who_sees_a_submission(actor: Actor, allowed: bool) -> None:
     assert can_view_submission(actor, SUBMISSION) is allowed
 
 
+def test_a_reviewer_reads_the_sheet_only_in_the_round_they_are_assigned() -> None:
+    reviewer = uuid4()
+    in_round = Actor(
+        reviewer,
+        frozenset({Role.LECTURER, Role.REVIEWER}),
+        reviewing=frozenset({(OWNER, SUBMISSION.round_id)}),
+    )
+    other_round = Actor(
+        reviewer,
+        frozenset({Role.LECTURER, Role.REVIEWER}),
+        reviewing=frozenset({(OWNER, SUBMISSION.round_id + 1)}),
+    )
+    other_lecturer = Actor(
+        reviewer,
+        frozenset({Role.LECTURER, Role.REVIEWER}),
+        reviewing=frozenset({(uuid4(), SUBMISSION.round_id)}),
+    )
+
+    submitted = SUBMISSION.model_copy(update={"status": SubmissionStatus.SUBMITTED})
+
+    assert can_view_submission(in_round, submitted)
+    assert not can_view_submission(other_round, submitted)
+    assert not can_view_submission(other_lecturer, submitted)
+
+
+@pytest.mark.parametrize(
+    ("status", "allowed"),
+    [
+        (SubmissionStatus.DRAFT, False),
+        (SubmissionStatus.SUBMITTED, True),
+        (SubmissionStatus.RETURNED, True),
+        (SubmissionStatus.ASSESSING, True),
+        (SubmissionStatus.SENT_TO_FACULTY, True),
+    ],
+)
+def test_a_reviewer_cannot_open_a_draft(status: SubmissionStatus, allowed: bool) -> None:
+    reviewer = Actor(
+        uuid4(),
+        frozenset({Role.LECTURER, Role.REVIEWER}),
+        reviewing=frozenset({(OWNER, SUBMISSION.round_id)}),
+    )
+    sheet = SUBMISSION.model_copy(update={"status": status})
+
+    assert can_view_submission(reviewer, sheet) is allowed
+    # the owner sees their own draft either way
+    assert can_view_submission(Actor(OWNER, frozenset({Role.LECTURER})), sheet)
+
+
 def test_department_lists_are_narrowed_for_department_signers() -> None:
     chair = lecturer(positions=[(PositionCode.DEPT_CHAIR, 7)])
 
@@ -123,6 +172,7 @@ def submissions(submission_dao: MagicMock, submission_lecturer_dao: MagicMock) -
         create_autospec(EvidenceDAO, instance=True),
         create_autospec(ObjectStorage, instance=True),
         create_autospec(ScoreKeeper, instance=True),
+        create_autospec(ReviewerAssignmentDAO, instance=True),
     )
 
 

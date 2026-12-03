@@ -1,8 +1,9 @@
 'use client';
 
+import { Paperclip } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 
-import { buttonClass, inputClass } from '@/components/manage/ui';
+import { buttonClass, inputClass, secondaryButtonClass } from '@/components/manage/ui';
 import type { ActionState } from '@/components/manage/action-form';
 
 export type UploadStart =
@@ -36,14 +37,18 @@ export function FileUpload({
   accept,
   withLabel = false,
   submitLabel = 'อัปโหลด',
+  chooseLabel = 'เลือกไฟล์',
 }: {
   start: (file: FileInfo) => Promise<UploadStart>;
   finish: (token: string, checksum: string | null) => Promise<ActionState>;
   accept?: string;
   withLabel?: boolean;
   submitLabel?: string;
+  /** The button that opens the file picker */
+  chooseLabel?: string;
 }) {
   const [state, setState] = useState<ActionState>(null);
+  const [fileName, setFileName] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -83,7 +88,10 @@ export function FileUpload({
       setBusy('กำลังยืนยันกับระบบ…');
       const finished = await finish(started.token, await sha256(file));
       setState(finished);
-      if (finished?.ok) formRef.current?.reset();
+      if (finished?.ok) {
+        formRef.current?.reset();
+        setFileName(null);
+      }
     } catch {
       setState({
         ok: false,
@@ -96,11 +104,31 @@ export function FileUpload({
 
   return (
     <form ref={formRef} onSubmit={upload} className="flex flex-wrap items-center gap-2">
-      <input type="file" name="file" accept={accept} required className="text-sm" aria-label="ไฟล์" />
+      {/* The native input is hidden behind a button, so the picker reads in Thai, not "Choose File" */}
+      <label
+        className={`${secondaryButtonClass} cursor-pointer has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-brand`}
+      >
+        <Paperclip aria-hidden className="h-4 w-4" strokeWidth={1.5} />
+        {chooseLabel}
+        <input
+          type="file"
+          name="file"
+          accept={accept}
+          required
+          className="sr-only"
+          onChange={(event) => {
+            setFileName(event.target.files?.[0]?.name ?? null);
+            setState(null);
+          }}
+        />
+      </label>
+      <span className={`min-w-0 max-w-64 truncate text-sm ${fileName ? 'text-ink' : 'text-ink-muted'}`}>
+        {fileName ?? 'ยังไม่ได้เลือกไฟล์'}
+      </span>
       {withLabel ? (
         <input name="label" placeholder="คำอธิบายไฟล์ (ไม่บังคับ)" maxLength={255} className={`${inputClass} sm:w-56`} aria-label="คำอธิบายไฟล์" />
       ) : null}
-      <button type="submit" disabled={busy !== null} className={buttonClass}>
+      <button type="submit" disabled={busy !== null || fileName === null} className={buttonClass}>
         {busy ?? submitLabel}
       </button>
       {state ? (

@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 
+import { ACTION_SUCCESS_EVENT } from '@/components/manage/form-dialog';
 import { buttonClass, dangerButtonClass, secondaryButtonClass } from '@/components/manage/ui';
 
 export type ActionState = { ok: boolean; message: string } | null;
@@ -37,6 +38,8 @@ export function ActionForm({
   resetOnSuccess = false,
   className = 'space-y-4',
   inline = false,
+  submitDisabled = false,
+  large = false,
 }: {
   action: FormAction;
   children?: ReactNode;
@@ -47,12 +50,19 @@ export function ActionForm({
   className?: string;
   /** Just a button (plus hidden inputs) on one line, message underneath */
   inline?: boolean;
+  /** Keep the button off until the form is ready (for example, nothing ticked yet) */
+  submitDisabled?: boolean;
+  /** A touch-sized button (44px tall) */
+  large?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(action, null);
   const formRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
-    if (state?.ok && resetOnSuccess) formRef.current?.reset();
+    if (!state?.ok) return;
+    if (resetOnSuccess) formRef.current?.reset();
+    // a FormDialog around the form closes on this
+    formRef.current?.dispatchEvent(new CustomEvent(ACTION_SUCCESS_EVENT, { bubbles: true }));
   }, [state, resetOnSuccess]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -64,7 +74,11 @@ export function ActionForm({
   }
 
   const button = (
-    <button type="submit" disabled={pending} className={VARIANT[variant]}>
+    <button
+      type="submit"
+      disabled={pending || submitDisabled}
+      className={`${VARIANT[variant]}${large ? ' min-h-11 px-5' : ''}`}
+    >
       {pending ? 'กำลังบันทึก…' : submitLabel}
     </button>
   );
@@ -90,7 +104,7 @@ export function ActionForm({
   return (
     <form ref={formRef} onSubmit={submit} className={className}>
       {children}
-      <div className="flex flex-wrap items-center gap-3">
+      <div data-submit-row className="flex flex-wrap items-center gap-3">
         {button}
         {message}
       </div>

@@ -26,11 +26,28 @@ def test_reviewer_verifies_and_the_author_is_locked_out(api: TestClient) -> None
     pub = ok(api.post(f"{V2}/publications", json=body, headers=as_(author)), 201)
     url = f"{V2}/publications/{pub['publication_id']}"
 
-    # V4 #293: a plain reviewer only sees items of a lecturer they are assigned to
+    # V4 #293: a plain reviewer only sees items of a lecturer they are assigned to; since #297
+    # the assignment belongs to an evaluation round
+    version = ok(api.post(f"{V2}/rubric-versions", json={"code": "ver-r1"}), 201)
+    rnd = ok(
+        api.post(
+            f"{V2}/rounds",
+            json={
+                "rubric_version_id": version["id"],
+                "name_th": "รอบทดสอบ",
+                "period_start": "2025-01-01",
+                "period_end": "2025-06-30",
+                "salary_effective_on": "2025-10-01",
+                "academic_year": 2568,
+                "is_open": True,
+            },
+        ),
+        201,
+    )
     ok(
         api.post(
             f"{V2}/reviewer-assignments",
-            json={"reviewer_id": reviewer, "reviewee_id": author},
+            json={"round_id": rnd["id"], "reviewer_id": reviewer, "reviewee_id": author},
             headers=as_(executive, "executive"),
         ),
         201,

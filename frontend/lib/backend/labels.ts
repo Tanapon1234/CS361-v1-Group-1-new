@@ -5,8 +5,10 @@ import type {
   PositionCode,
   QuantityUnit,
   RangeBasis,
+  Role,
   SignerRole,
   SubmissionStatus,
+  TeachingOffering,
   VerificationStatus,
   WeightMode,
 } from '@/types/backend';
@@ -15,12 +17,12 @@ import type {
 
 export const SUBMISSION_STATUS_LABEL: Record<SubmissionStatus, string> = {
   draft: 'ร่าง',
-  submitted: 'ส่งแล้ว รอรับเรื่อง',
-  assessing: 'รอผู้บริหารประเมิน',
+  submitted: 'ส่งแล้ว รอผู้ตรวจ',
+  assessing: 'รอหัวหน้าสาขาตรวจ',
   dept_review: 'รอกรรมการสาขาพิจารณา',
   returned: 'ถูกตีกลับ',
   dept_approved: 'สาขาอนุมัติแล้ว',
-  sent_to_faculty: 'ส่งคณะแล้ว',
+  sent_to_faculty: 'ส่งต่อคณะแล้ว',
 };
 
 export const VERIFICATION_LABEL: Record<VerificationStatus, string> = {
@@ -48,9 +50,20 @@ export const DEPARTMENT_POSITIONS: readonly PositionCode[] = [
   'dept_committee',
 ];
 
+/** App roles as people know them: the department has one department head (executive), its
+ * office staff (staff), and fellow lecturers who review (reviewer). Codes are unchanged. */
+export const ROLE_LABEL: Record<Role, string> = {
+  lecturer: 'อาจารย์',
+  staff: 'เจ้าหน้าที่สาขา',
+  reviewer: 'อาจารย์ผู้ตรวจ',
+  executive: 'หัวหน้าสาขา',
+  admin: 'ผู้ดูแลระบบ',
+};
+
 export const SIGNER_ROLE_LABEL: Record<SignerRole, string> = {
   performer: 'ผู้ปฏิบัติ (เจ้าของใบ)',
-  receiver: 'ผู้รับเรื่อง',
+  receiver: 'ผู้รับเรื่อง (ขั้นเดิม)',
+  reviewer: 'อาจารย์ผู้ตรวจ',
   dept_chair: 'หัวหน้าสาขาวิชา',
   dept_committee: 'กรรมการประจำสาขาวิชา',
 };
@@ -102,10 +115,8 @@ export const WORKFLOW_STEP: Partial<
 > = {
   draft: { role: 'performer', approve: 'ส่งใบภาระงาน', canReturn: false },
   returned: { role: 'performer', approve: 'ส่งใบภาระงานอีกครั้ง', canReturn: false },
-  submitted: { role: 'receiver', approve: 'รับเรื่อง', canReturn: true },
-  assessing: { role: 'dept_chair', approve: 'ยืนยันผลประเมิน ส่งต่อกรรมการสาขา', canReturn: true },
-  dept_review: { role: 'dept_committee', approve: 'อนุมัติระดับสาขา', canReturn: true },
-  dept_approved: { role: 'receiver', approve: 'ส่งต่อคณะ', canReturn: true },
+  submitted: { role: 'reviewer', approve: 'รับรองและส่งต่อหัวหน้าสาขา', canReturn: true },
+  assessing: { role: 'dept_chair', approve: 'หัวหน้าสาขารับรอง ส่งต่อคณะ', canReturn: true },
 };
 
 export const EDITABLE_STATUSES: readonly SubmissionStatus[] = ['draft', 'returned'];
@@ -148,4 +159,23 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** Term of a teaching offering (V4 #354); 3 is the summer session */
+export const TERM_LABEL: Record<number, string> = {
+  1: 'ภาคเรียนที่ 1',
+  2: 'ภาคเรียนที่ 2',
+  3: 'ภาคฤดูร้อน',
+};
+
+/** One line to pick a teaching offering by: term/year, course (section), title */
+export function offeringLabel(offering: TeachingOffering): string {
+  const when = offering.term ? `${offering.term}/${offering.academic_year}` : `${offering.academic_year} (ไม่ระบุภาคเรียน)`;
+  return [
+    when,
+    `${offering.course_code}${offering.section_no ? ` (${offering.section_no})` : ''}`,
+    offering.title,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }

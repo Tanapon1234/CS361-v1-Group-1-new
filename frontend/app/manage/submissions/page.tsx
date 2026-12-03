@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
-import { createSubmission } from '@/app/manage/actions/workload';
-import { ActionForm } from '@/components/manage/action-form';
+import { RoundOverview } from '@/components/manage/round-overview';
+import { StaffSheets, type SheetFilter } from '@/components/manage/staff-sheets';
 import {
   EmptyNote,
   PageHeader,
@@ -18,8 +18,15 @@ import {
   secondaryButtonClass,
   withQuery,
 } from '@/components/manage/ui';
-import { MAX_PAGE, PAGE_SIZE, listLecturers, listRounds, listSubmissions } from '@/lib/backend/api';
-import { canCreateSubmission, isLecturerOnly } from '@/lib/auth/permissions';
+import {
+  MAX_PAGE,
+  PAGE_SIZE,
+  listLecturers,
+  listRounds,
+  listRoundsWithState,
+  listSubmissions,
+} from '@/lib/backend/api';
+import { canCreateSubmission, isLecturerOnly, isStaffOnly } from '@/lib/auth/permissions';
 import { currentLecturerId, getCurrentUser } from '@/lib/backend/client';
 import { SUBMISSION_STATUS_LABEL, formatDateTime, formatScore } from '@/lib/backend/labels';
 import type { SubmissionStatus } from '@/types/backend';
@@ -34,6 +41,15 @@ export default async function SubmissionsPage({
   const params = await searchParams;
   const me = await currentLecturerId();
   const user = await getCurrentUser().catch(() => null);
+  // Staff have no sheet of their own: they read the department's, a round at a time
+  if (user && isStaffOnly(user)) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="ใบภาระงานอาจารย์" description="เลือกปี แล้วเปิดหรือ export ใบของอาจารย์ในสาขา" />
+        <StaffSheets me={user} roundId={intParam(params.round_id)} filter={(param(params.filter) ?? '') as SheetFilter} />
+      </div>
+    );
+  }
   // A plain lecturer has only their own sheets: no "all" scope to pick
   const ownOnly = isLecturerOnly(user);
   const scope = !ownOnly && param(params.scope) === 'all' ? 'all' : 'mine';
@@ -41,31 +57,26 @@ export default async function SubmissionsPage({
   const status = param(params.status) as SubmissionStatus | undefined;
   const offset = intParam(params.offset) ?? 0;
 
-  const [rounds, lecturers, submissions] = await Promise.all([
-    listRounds(),
-    listLecturers({ limit: MAX_PAGE }),
+  const canCreate = canCreateSubmission(user);
+  const [rounds, lecturers, submissions, myRounds] = await Promise.all([
+    scope === 'all' ? listRounds() : null,
+    scope === 'all' ? listLecturers({ limit: MAX_PAGE }) : null,
     me
       ? listSubmissions({
-          round_id: roundId,
-          status: status || undefined,
+          round_id: scope === 'all' ? roundId : undefined,
+          status: scope === 'all' ? status || undefined : undefined,
           lecturer_id: scope === 'mine' ? me : undefined,
-          offset,
+          offset: scope === 'all' ? offset : undefined,
         })
       : Promise.resolve(null),
+    scope === 'mine' ? listRoundsWithState() : null,
   ]);
-  const roundName = new Map(rounds.items.map((round) => [round.id, round.name_th]));
-  const lecturerName = new Map(lecturers.items.map((l) => [l.lecturer_id, l.name_th]));
-  const openRounds = rounds.items.filter((round) => round.is_open);
-  // Reuse the round picked in the filter below for "create", so there is only one round
-  // dropdown on the page; with exactly one open round there is nothing to pick anyway
-  const createRound =
-    (roundId ? openRounds.find((round) => round.id === roundId) : undefined) ??
-    (openRounds.length === 1 ? openRounds[0] : undefined);
-  const canCreate = canCreateSubmission(user);
+  const roundName = new Map(rounds?.items.map((round) => [round.id, round.name_th]));
+  const lecturerName = new Map(lecturers?.items.map((l) => [l.lecturer_id, l.name_th]));
 
   return (
-    <div className="space-y-6">
-      <PageHeader title="ใบภาระงาน" description="กรอกภาระงานประจำภาค แนบหลักฐาน และติดตามการอนุมัติ" />
+    <div className="space-y-10">
+      <PageHeader title="ใบภาระงาน" />
 
       {!me ? (
         <EmptyNote>
@@ -73,23 +84,12 @@ export default async function SubmissionsPage({
         </EmptyNote>
       ) : (
         <>
-          {canCreate ? (
-            <Section title="สร้างใบภาระงานของฉัน">
-              {openRounds.length === 0 ? (
-                <EmptyNote>ยังไม่มีรอบที่เปิดให้กรอก</EmptyNote>
-              ) : createRound ? (
-                <ActionForm action={createSubmission} submitLabel={`สร้างใบสำหรับ${createRound.name_th}`}>
-                  <input type="hidden" name="round_id" value={createRound.id} />
-                </ActionForm>
-              ) : (
-                <EmptyNote>
-                  เลือกรอบที่เปิดอยู่จากช่อง &quot;รอบ&quot; ด้านล่าง ({openRounds.map((round) => round.name_th).join(', ')}) เพื่อสร้างใบ
-                </EmptyNote>
-              )}
-            </Section>
+          {scope === 'mine' && myRounds ? (
+            <RoundOverview rounds={myRounds} mine={submissions?.items ?? []} mayCreate={canCreate} title="ทุกรอบ" />
           ) : null}
 
-          <Section title={scope === 'mine' ? 'ใบของฉัน' : 'ใบทั้งหมด'}>
+          {scope === 'all' && rounds ? (
+          <Section title="ใบทั้งหมด">
             <form role="search" className="mb-4 flex flex-wrap gap-2">
               {ownOnly ? null : (
                 <select name="scope" defaultValue={scope} className={`${inputClass} sm:w-44`} aria-label="ขอบเขต">
@@ -144,6 +144,7 @@ export default async function SubmissionsPage({
               />
             ) : null}
           </Section>
+          ) : null}
         </>
       )}
     </div>

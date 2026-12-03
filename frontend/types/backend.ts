@@ -44,7 +44,7 @@ export type SubmissionStatus =
   | 'returned'
   | 'dept_approved'
   | 'sent_to_faculty';
-export type SignerRole = 'performer' | 'receiver' | 'dept_chair' | 'dept_committee';
+export type SignerRole = 'performer' | 'receiver' | 'reviewer' | 'dept_chair' | 'dept_committee';
 export type ApprovalDecision = 'approved' | 'returned';
 export type WeightMode = 'fixed' | 'ranged';
 export type RangeBasis = 'weight' | 'points';
@@ -304,6 +304,8 @@ export interface Entry {
   title: string | null;
   /** The publication this line claims (API v3) */
   publication_id?: number | null;
+  /** The teaching offering this line claims (API v3, V4 #354) */
+  teaching_offering_id?: string | null;
   course_code: string | null;
   section_no: string | null;
   student_count: number | null;
@@ -320,6 +322,34 @@ export interface Entry {
   /** Who entered this line: the owner, or staff on their behalf (V4) */
   entered_by: string;
   /** False while a staff-drafted entry is waiting for the owner to confirm it (V4) */
+  confirmed_by_owner: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+/** A course one lecturer taught in one term (V4 #354); `term` is null on offerings converted from older lines */
+/** One weekly meeting of a course. weekday: 1 = Monday ... 7 = Sunday; times are "HH:MM" */
+export interface ScheduleSlot {
+  weekday: number;
+  start: string;
+  end: string;
+  room: string | null;
+}
+
+export interface TeachingOffering {
+  id: string;
+  lecturer_id: string;
+  academic_year: number;
+  term: number | null;
+  course_code: string;
+  section_no: string | null;
+  title: string | null;
+  student_count: number | null;
+  credits: number | null;
+  /** Weekly slots, weekday then start time; empty when no time was entered */
+  schedule: ScheduleSlot[];
+  entered_by: string;
+  /** False while an offering staff made or changed waits for the owner to confirm it */
   confirmed_by_owner: boolean;
   created_at: string;
   updated_at: string;
@@ -446,6 +476,11 @@ export interface Verification {
   verified_at: string | null;
 }
 
+export interface PublicationVerification extends Verification {
+  /** A sheet line claims the publication, so a reviewer checks it */
+  claimed: boolean;
+}
+
 /** docs/v2/permissions.md */
 export type Role = 'lecturer' | 'staff' | 'reviewer' | 'executive' | 'admin';
 
@@ -476,6 +511,8 @@ export interface WorkEntry {
   score: number;
   /** Supporting files attached to this entry */
   evidence_count: number;
+  /** The publication this entry claims, if any */
+  publication_id: number | null;
 }
 
 export interface WorkCategoryGroup {
@@ -506,6 +543,58 @@ export interface WorkYearGroup {
   total_score: number;
 }
 
+/** Where points were cut: a rubric section over its own cap, or the category over its cap */
+export interface WorkRoundCut {
+  level: 'section' | 'category';
+  code: string;
+  name_th: string;
+  cap: number;
+  /** What it added up to before this cap */
+  before_cap: number;
+  /** What it counts for after this cap */
+  counted: number;
+}
+
+export interface WorkRoundCategory {
+  code: string;
+  name_th: string;
+  cap: number;
+  /** Sum of the entries before any cap */
+  raw_score: number;
+  capped_score: number;
+  /** Each cap that cut points in this category, section caps first */
+  cuts: WorkRoundCut[];
+}
+
+/** The lecturer's sheet in a round, scored like /submissions/{id}/summary */
+export interface WorkRoundSubmission {
+  submission_id: string;
+  status: SubmissionStatus;
+  /** Every category of the round's rubric */
+  categories: WorkRoundCategory[];
+  raw_total: number;
+  /** After the category caps and the overall cap */
+  capped_total: number;
+  teaching_credits: number;
+}
+
+/** One evaluation round and the lecturer's sheet in it; not narrowed by the category filter */
+export interface WorkRound {
+  round_id: number;
+  name_th: string;
+  academic_year: number;
+  semester: number | null;
+  period_start: string;
+  period_end: string;
+  submit_due_at: string | null;
+  is_open: boolean;
+  min_required: number;
+  min_teaching_credits: number;
+  overall_cap: number;
+  /** null: no sheet in this round */
+  submission: WorkRoundSubmission | null;
+}
+
 export interface LecturerWork {
   lecturer_id: string;
   lecturer_name_th: string;
@@ -520,44 +609,40 @@ export interface LecturerWork {
   total: number;
   /** Every B.E. year with any work, newest first */
   available_years: number[];
+  /** Newest first: rounds with a sheet, open rounds, and closed rounds since the first sheet */
+  rounds: WorkRound[];
 }
 
 // --- review queues (GET /verifications/*) and audit log -------------------------------
 
-export interface PublicationQueueItem {
-  publication_id: number;
-  title: string;
-  publication_year: number | null;
-  venue: string | null;
-  doi: string | null;
-  authors: string[];
-  verification_status: VerificationStatus;
-  verification_note: string | null;
-  created_at: string | null;
+/** One lecturer the caller reviews in one round, and where their sheet stands */
+export interface MyReviewAssignment {
+  round_id: number;
+  reviewee_id: string;
+  reviewee_name_th: string;
+  submission_id: string | null;
+  submission_status: SubmissionStatus | null;
 }
 
-export interface EvidenceQueueItem {
-  evidence_id: string;
-  file_name: string;
-  label: string | null;
-  entry_id: string;
-  entry_title: string | null;
-  submission_id: string;
-  owner_id: string;
-  owner_name_th: string;
-  verification_status: VerificationStatus;
-  verification_note: string | null;
-  created_at: string;
-}
-
-/** Who reviews whom (V4 #293) */
+/** Who reviews whom in one round (V4 #293); only listed while the round is open and before its submit_due_at */
 export interface ReviewerAssignment {
   id: string;
+  round_id: number;
+  round_name_th: string;
   reviewer_id: string;
   reviewer_name_th: string;
   reviewee_id: string;
   reviewee_name_th: string;
   assigned_by: string;
+  created_at: string;
+}
+
+/** A role an admin granted in the app (staff, executive, admin); reviewer is derived, not stored */
+export interface UserRole {
+  lecturer_id: string;
+  lecturer_name_th: string;
+  role: Role;
+  granted_by: string;
   created_at: string;
 }
 

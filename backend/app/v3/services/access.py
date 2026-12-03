@@ -3,7 +3,7 @@
 from uuid import UUID
 
 from app.core.exceptions import ForbiddenError
-from app.v2.models.enums import PositionCode, SignerRole
+from app.v2.models.enums import PositionCode, SignerRole, SubmissionStatus
 from app.v2.models.submission import Submission
 from app.v3.permissions import DEPARTMENT_SIGNERS
 from app.v3.security import Actor, Role
@@ -11,6 +11,7 @@ from app.v3.security import Actor, Role
 _SIGNER_LABEL = {
     SignerRole.PERFORMER: "owner of the submission",
     SignerRole.RECEIVER: "faculty staff (staff role)",
+    SignerRole.REVIEWER: "reviewer assigned to this lecturer in this round",
     SignerRole.DEPT_CHAIR: "chair of the submission's department",
     SignerRole.DEPT_COMMITTEE: "a committee member of the submission's department",
 }
@@ -26,6 +27,12 @@ def can_view_submission(actor: Actor, submission: Submission) -> bool:
         actor.is_lecturer(submission.lecturer_id)
         or actor.views_all
         or submission.department_snapshot in signer_departments(actor)
+        # a reviewer reads the sheets of the lecturers assigned to them, in the assigned round,
+        # once the lecturer has submitted: a draft is still the owner's own work
+        or (
+            submission.status is not SubmissionStatus.DRAFT
+            and (submission.lecturer_id, submission.round_id) in actor.reviewing
+        )
     )
 
 
@@ -87,6 +94,8 @@ def can_sign(actor: Actor, submission: Submission, role: SignerRole) -> bool:
             return actor.is_lecturer(submission.lecturer_id)
         case SignerRole.RECEIVER:
             return actor.has_any(Role.STAFF)
+        case SignerRole.REVIEWER:
+            return (submission.lecturer_id, submission.round_id) in actor.reviewing
         case SignerRole.DEPT_CHAIR:
             return actor.holds(PositionCode.DEPT_CHAIR, department)
         case SignerRole.DEPT_COMMITTEE:

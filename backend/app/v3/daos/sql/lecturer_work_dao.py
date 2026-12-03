@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import func
+from sqlalchemy import and_, func
 from sqlmodel import col, select
 
 from app.v2.models.publication import FacultyPublication, Publication
@@ -52,6 +52,21 @@ class SqlLecturerWorkDAO(SqlDAO, LecturerWorkDAO):
             col(SubmissionEntry.created_at).asc(),
         )
         return [WorkEntryRow(*row) for row in self.session.exec(statement).all()]
+
+    def list_rounds(self, lecturer_id: UUID) -> Sequence[tuple[EvaluationRound, Submission | None]]:
+        statement = select(EvaluationRound, Submission).outerjoin(
+            Submission,
+            and_(Submission.round_id == EvaluationRound.id, Submission.lecturer_id == lecturer_id),
+        )
+        statement = statement.order_by(
+            col(EvaluationRound.academic_year).desc(),
+            col(EvaluationRound.semester).desc().nulls_first(),
+            col(EvaluationRound.period_start).desc(),
+        )
+        return [
+            (evaluation_round, submission)
+            for evaluation_round, submission in self.session.exec(statement)
+        ]
 
     def list_publications(
         self,

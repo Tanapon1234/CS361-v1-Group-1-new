@@ -31,12 +31,12 @@ import type {
   SubmissionStatus,
   SubmissionSummary,
   SubmissionTotals,
-  Verification,
-  VerificationStatus,
+  TeachingOffering,
+  PublicationVerification,
   AuditLogEntry,
-  EvidenceQueueItem,
-  PublicationQueueItem,
+  MyReviewAssignment,
   ReviewerAssignment,
+  UserRole,
 } from '@/types/backend';
 
 /** Reads (GET) used by the /manage pages. Changes live in app/manage/actions/. */
@@ -130,8 +130,19 @@ export const listPublications = (query: {
 
 export const getPublication = (id: number) => backendOrNull<Publication>(`/publications/${id}`);
 
+export const listTeachingOfferings = (
+  lecturerId: string,
+  query: { academic_year?: number; term?: number } = {}
+) =>
+  backend<PageResponse<TeachingOffering>>('GET', `/lecturers/${lecturerId}/teaching-offerings`, {
+    query: { ...query, limit: MAX_PAGE },
+  });
+
+export const getTeachingOffering = (id: string) =>
+  backendOrNull<TeachingOffering>(`/teaching-offerings/${id}`);
+
 export const getPublicationVerification = (id: number) =>
-  backend<Verification>('GET', `/publications/${id}/verification`);
+  backend<PublicationVerification>('GET', `/publications/${id}/verification`);
 
 export const listPublicationEvidence = (publicationId: number) =>
   backend<ListResponse<PublicationEvidence>>('GET', `/publications/${publicationId}/evidence`);
@@ -156,6 +167,27 @@ export const listRounds = (isOpen?: boolean) =>
     query: { limit: MAX_PAGE, is_open: isOpen },
   });
 
+/** open: takes work; overdue: still marked open but past its submit_due_at; closed: not open */
+export type RoundState = 'open' | 'overdue' | 'closed';
+
+/** Every round, newest period first, with what state it is in right now. Only `open` rounds
+ * take new reviewer assignments (the backend refuses the others). */
+export async function listRoundsWithState(): Promise<
+  { round: EvaluationRound; state: RoundState; daysLeft: number | null }[]
+> {
+  const { items } = await listRounds();
+  const now = Date.now();
+  return items.map((round) => {
+    const due = round.submit_due_at ? new Date(round.submit_due_at).getTime() : null;
+    return {
+      round,
+      state: !round.is_open ? 'closed' : due !== null && due <= now ? 'overdue' : 'open',
+      // Whole days until the deadline (0 = due today); null when the round has no deadline
+      daysLeft: due === null ? null : Math.ceil((due - now) / 86_400_000),
+    };
+  });
+}
+
 export const getRound = (id: number) => backendOrNull<EvaluationRound>(`/rounds/${id}`);
 
 export const listRoundSubmissions = (
@@ -178,9 +210,10 @@ export const listSubmissions = (query: {
   lecturer_id?: string;
   status?: SubmissionStatus;
   offset?: number;
+  limit?: number;
 }) =>
   backend<PageResponse<Submission>>('GET', '/submissions', {
-    query: { ...query, limit: PAGE_SIZE },
+    query: { ...query, limit: query.limit ?? PAGE_SIZE },
   });
 
 export const getSubmission = (id: string) =>
@@ -218,15 +251,9 @@ export const listAssessmentQueue = (query: {
 
 // --- review and audit ---------------------------------------------------------------
 
-export const listPublicationQueue = (query: { status?: VerificationStatus; offset?: number }) =>
-  backend<PageResponse<PublicationQueueItem>>('GET', '/verifications/publications', {
-    query: { ...query, limit: PAGE_SIZE },
-  });
-
-export const listEvidenceQueue = (query: { status?: VerificationStatus; offset?: number }) =>
-  backend<PageResponse<EvidenceQueueItem>>('GET', '/verifications/evidence', {
-    query: { ...query, limit: PAGE_SIZE },
-  });
+/** The caller's active reviewer assignments (reviewers only; anyone else gets 403) */
+export const listMyReviewAssignments = () =>
+  backend<ListResponse<MyReviewAssignment>>('GET', '/verifications/assignments');
 
 export const listAuditLog = (query: {
   entity?: string;
@@ -235,9 +262,14 @@ export const listAuditLog = (query: {
   offset?: number;
 }) => backend<PageResponse<AuditLogEntry>>('GET', '/audit-log', { query: { ...query, limit: PAGE_SIZE } });
 
-/** Who reviews whom (V4 #293): executive/admin see everyone's; a reviewer sees their own */
-export const listReviewerAssignments = (query: { reviewer_id?: string; reviewee_id?: string } = {}) =>
+/** Who reviews whom (V4 #293): executive/admin see everyone's; a reviewer sees their own. Only rounds still accepting work. */
+export const listReviewerAssignments = (
+  query: { round_id?: number; reviewer_id?: string; reviewee_id?: string } = {}
+) =>
   backend<ListResponse<ReviewerAssignment>>('GET', '/reviewer-assignments', { query });
+
+/** Roles an admin granted in the app (admin only). Cognito groups are not listed. */
+export const listUserRoles = () => backend<ListResponse<UserRole>>('GET', '/user-roles');
 
 /** Run reads in parallel, but keep one failing section from breaking the whole page */
 export async function settle<T>(promise: Promise<T>): Promise<{ data: T | null; error: string | null }> {

@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import Field, model_validator
 
-from app.v2.models.enums import VerificationStatus
+from app.v2.models.enums import SubmissionStatus, VerificationStatus
 from app.v3.dtos.base import RequestDTO, ResponseDTO
 from app.v3.dtos.common import PageQuery
 
@@ -27,6 +27,13 @@ class VerificationResponse(ResponseDTO):
     verification_note: str | None
     verified_by: UUID | None
     verified_at: datetime | None
+
+
+class PublicationVerificationResponse(VerificationResponse):
+    claimed: bool = Field(
+        description="A workload sheet line claims this publication, so a reviewer checks it. "
+        "Until then its `pending` status means nothing to the lecturer."
+    )
 
 
 class VerificationQueueQuery(PageQuery):
@@ -57,3 +64,13 @@ class EvidenceQueueItem(ResponseDTO):
     verification_status: VerificationStatus
     verification_note: str | None
     created_at: datetime
+
+
+class ReviewAssignmentItem(ResponseDTO):
+    """One lecturer the caller reviews in one round, and where their sheet stands."""
+
+    round_id: int
+    reviewee_id: UUID
+    reviewee_name_th: str
+    submission_id: UUID | None
+    submission_status: SubmissionStatus | None

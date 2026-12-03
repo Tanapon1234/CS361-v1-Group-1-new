@@ -62,10 +62,10 @@ export function FacultyCard({ faculty }: FacultyCardProps) {
         <FacultyAvatar url={url} alt={alt} interactive />
       </div>
 
-      <div className="flex flex-1 flex-col gap-1 p-4">
+      <div className="flex flex-1 flex-col gap-1 p-3 sm:p-4">
         <h3
           title={faculty.name.th}
-          className="truncate text-base font-extrabold leading-snug text-brand sm:text-lg"
+          className="line-clamp-2 text-base font-extrabold leading-snug text-brand sm:line-clamp-none sm:truncate sm:text-lg"
         >
           {faculty.name.th}
         </h3>

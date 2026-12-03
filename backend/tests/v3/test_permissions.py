@@ -16,7 +16,13 @@ from sqlmodel import Session
 from app.core.database import get_session
 from app.main import create_app
 from app.v3.daos.member_position_dao import MemberPositionDAO
-from app.v3.dependencies import get_member_position_dao
+from app.v3.daos.reviewer_assignment_dao import ReviewerAssignmentDAO
+from app.v3.daos.user_role_dao import UserRoleDAO
+from app.v3.dependencies import (
+    get_member_position_dao,
+    get_reviewer_assignment_dao,
+    get_user_role_dao,
+)
 from app.v3.permissions import ROUTE_RULES, Rule
 from app.v3.security import Role
 
@@ -42,7 +48,14 @@ def url(path: str, lecturer_id: str = SOMEONE_ELSE) -> str:
         name = match.group(1)
         if name == "lecturer_id":
             return lecturer_id
-        if name in {"submission_id", "entry_id", "evidence_id", "position_id", "assignment_id"}:
+        if name in {
+            "submission_id",
+            "entry_id",
+            "evidence_id",
+            "position_id",
+            "assignment_id",
+            "offering_id",
+        }:
             return str(uuid4())
         return "1"
 
@@ -58,8 +71,14 @@ def call(client: TestClient, method: str, path: str, headers: dict[str, str], **
 def client() -> Iterator[TestClient]:
     positions = create_autospec(MemberPositionDAO, instance=True)
     positions.list_active.return_value = []
+    user_roles = create_autospec(UserRoleDAO, instance=True)
+    user_roles.roles_of.return_value = []
+    assignments = create_autospec(ReviewerAssignmentDAO, instance=True)
+    assignments.list_by_reviewer.return_value = []
     APP.dependency_overrides[get_session] = lambda: MagicMock(spec=Session)
     APP.dependency_overrides[get_member_position_dao] = lambda: positions
+    APP.dependency_overrides[get_user_role_dao] = lambda: user_roles
+    APP.dependency_overrides[get_reviewer_assignment_dao] = lambda: assignments
     # Past the check, services hit a mock session; any status but 401 / 403 means "let in"
     with TestClient(APP, raise_server_exceptions=False) as client:
         yield client
@@ -118,7 +137,7 @@ def test_any_signed_in_lecturer_is_let_in(client: TestClient, method: str, path:
         (m, p, role)
         for m, p in ENDPOINTS
         if not rule(m, p).anyone
-        for role in sorted({*rule(m, p).roles, Role.ADMIN})
+        for role in sorted(rule(m, p).roles | (set() if rule(m, p).strict else {Role.ADMIN}))
     ],
     ids=lambda value: str(value),
 )
@@ -127,3 +146,16 @@ def test_roles_named_in_the_rule_pass_the_route_check(
 ) -> None:
     status = call(client, method, path, headers=LECTURER_ONLY | {"X-Dev-Roles": role.value})
     assert status not in {401, 403}
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [(m, p) for m, p in ENDPOINTS if rule(m, p).strict],
+    ids=lambda value: str(value),
+)
+@pytest.mark.parametrize("role", [Role.ADMIN, Role.EXECUTIVE, Role.STAFF], ids=lambda r: r.value)
+def test_strict_rules_refuse_admin_executive_and_staff(
+    client: TestClient, method: str, path: str, role: Role
+) -> None:
+    """Verification is for the assigned reviewer only; admin is not implicitly allowed."""
+    assert call(client, method, path, headers=LECTURER_ONLY | {"X-Dev-Roles": role.value}) == 403

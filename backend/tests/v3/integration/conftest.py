@@ -22,19 +22,11 @@ def engine() -> Iterator[Engine]:
     raw = engine.raw_connection()
     try:
         with raw.cursor() as cursor:
-            for name in (
-                "002_lecturer_profile.sql",
-                "003_faculty_workload.sql",
-                "004_workload_entry_lock.sql",
-                "005_verification.sql",
-                "006_audit_log.sql",
-                "007_entry_publication.sql",
-                "008_reporting_indexes.sql",
-                "009_publication_evidence.sql",
-                "010_staff_drafted_entries.sql",
-                "011_reviewer_assignment.sql",
-            ):
-                cursor.execute((MIGRATIONS / name).read_text())
+            # Every migration after the V1 base, in order, so a new file never needs an edit here
+            for path in sorted(MIGRATIONS.glob("[0-9][0-9][0-9]_*.sql")):
+                if path.name == "001_base.sql":
+                    continue
+                cursor.execute(path.read_text())
         raw.commit()
     finally:
         raw.close()

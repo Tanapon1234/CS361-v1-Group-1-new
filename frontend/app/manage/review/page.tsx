@@ -1,152 +1,109 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 
-import { verifyEvidence, verifyPublication } from '@/app/manage/actions/review';
+import { HeadReviewRounds } from '@/components/manage/head-review-rounds';
+import type { HeadSheet } from '@/components/manage/head-review-rounds';
+import { Notice, PageHeader, Section, param } from '@/components/manage/ui';
+import { ReviewFilterTabs, applyReviewFilter, parseReviewFilter } from '@/components/manage/review-filter';
+import { ReviewRounds } from '@/components/manage/review-rounds';
+import { canOpenReviewPage, canReview, isDeptChair } from '@/lib/auth/permissions';
 import {
-  EmptyNote,
-  Notice,
-  PageHeader,
-  Pager,
-  Section,
-  Table,
-  Td,
-  intParam,
-  linkClass,
-  param,
-  secondaryButtonClass,
-  withQuery,
-} from '@/components/manage/ui';
-import { VerdictForm } from '@/components/manage/verdict-form';
-import { canReview } from '@/lib/auth/permissions';
-import { listEvidenceQueue, listPublicationQueue, settle } from '@/lib/backend/api';
+  MAX_PAGE,
+  listLecturers,
+  listMyReviewAssignments,
+  listReviewerAssignments,
+  listRoundsWithState,
+  listSubmissions,
+  settle,
+} from '@/lib/backend/api';
 import { getCurrentUser } from '@/lib/backend/client';
-import { VERIFICATION_LABEL, formatDate } from '@/lib/backend/labels';
-import type { VerificationStatus } from '@/types/backend';
+import type { Me } from '@/types/backend';
 
 export const metadata: Metadata = { title: 'ตรวจสอบและรับรอง' };
 
-const STATUSES: VerificationStatus[] = ['pending', 'rejected', 'verified'];
+/** Sheets waiting for the department head: assessing ones, and submitted ones nobody reviews */
+async function headSheets(me: Me): Promise<HeadSheet[]> {
+  const departments = new Set(
+    me.positions.filter((held) => held.position === 'dept_chair').map((held) => held.department_id)
+  );
+  const [assessing, submitted, assigned, lecturers] = await Promise.all([
+    listSubmissions({ status: 'assessing' }),
+    listSubmissions({ status: 'submitted' }),
+    listReviewerAssignments(),
+    listLecturers({ limit: MAX_PAGE }),
+  ]);
+  const reviewed = new Set(assigned.items.map((a) => `${a.reviewee_id}:${a.round_id}`));
+  const names = new Map(lecturers.items.map((l) => [l.lecturer_id, l.name_th]));
+  const mine = (s: { lecturer_id: string; department_snapshot: number }) =>
+    s.lecturer_id !== me.lecturer.lecturer_id && departments.has(s.department_snapshot);
+
+  return [
+    ...assessing.items.filter(mine).map((submission) => ({ submission, noReviewer: false })),
+    ...submitted.items
+      .filter(mine)
+      .filter((s) => !reviewed.has(`${s.lecturer_id}:${s.round_id}`))
+      .map((submission) => ({ submission, noReviewer: true })),
+  ].map(({ submission, noReviewer }) => ({
+    submission,
+    noReviewer,
+    lecturerName: names.get(submission.lecturer_id) ?? submission.lecturer_id,
+  }));
+}
 
 export default async function ReviewPage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const filter = parseReviewFilter(param((await searchParams).status));
   const me = await getCurrentUser();
-  if (!canReview(me)) {
+  if (!me || !canOpenReviewPage(me)) {
     return (
       <div className="space-y-6">
         <PageHeader title="ตรวจสอบและรับรอง" />
-        <Notice tone="error">หน้านี้สำหรับผู้ตรวจสอบเท่านั้น</Notice>
+        <Notice tone="error">หน้านี้สำหรับอาจารย์ผู้ตรวจและหัวหน้าสาขาเท่านั้น</Notice>
       </div>
     );
   }
 
-  const params = await searchParams;
-  const status = (STATUSES as string[]).includes(param(params.status) ?? '')
-    ? (param(params.status) as VerificationStatus)
-    : 'pending';
-  const pubOffset = intParam(params.pub_offset) ?? 0;
-  const evOffset = intParam(params.ev_offset) ?? 0;
-  const [publications, evidence] = await Promise.all([
-    settle(listPublicationQueue({ status, offset: pubOffset })),
-    settle(listEvidenceQueue({ status, offset: evOffset })),
+  const asReviewer = canReview(me);
+  const asHead = isDeptChair(me);
+  const [assignments, head, rounds] = await Promise.all([
+    asReviewer ? settle(listMyReviewAssignments()) : null,
+    asHead ? settle(headSheets(me)) : null,
+    listRoundsWithState(),
   ]);
-  const hrefFor = (extra: Record<string, string | number | undefined>) =>
-    withQuery('/manage/review', { status, pub_offset: pubOffset, ev_offset: evOffset, ...extra });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <PageHeader
         title="ตรวจสอบและรับรอง"
-        description="ผลงานตีพิมพ์และไฟล์หลักฐานที่รอผู้ตรวจสอบ เรียงจากเก่าไปใหม่ ห้ามรับรองงานของตัวเอง"
+        description="ใบภาระงานที่รอคุณตรวจ แยกตามบทบาท ผู้ตรวจรับรองแล้วส่งต่อหัวหน้าสาขา หัวหน้าสาขารับรองแล้วส่งต่อคณะ"
       />
-      <nav aria-label="สถานะ" className="flex gap-2">
-        {STATUSES.map((value) => (
-          <Link
-            key={value}
-            href={withQuery('/manage/review', { status: value })}
-            aria-current={value === status ? 'page' : undefined}
-            className={value === status ? `${secondaryButtonClass} border-brand text-brand` : secondaryButtonClass}
-          >
-            {VERIFICATION_LABEL[value]}
-          </Link>
-        ))}
-      </nav>
-
-      <Section title={`ผลงานตีพิมพ์ (${publications.data?.meta.total ?? 0})`}>
-        {publications.error ? (
-          <Notice tone="error">{publications.error}</Notice>
-        ) : publications.data?.items.length === 0 ? (
-          <EmptyNote>ไม่มีผลงานในสถานะ &quot;{VERIFICATION_LABEL[status]}&quot;</EmptyNote>
-        ) : (
-          <Table head={['ผลงาน', 'ผู้แต่ง', 'ปี', 'ตรวจ']}>
-            {publications.data?.items.map((item) => (
-              <tr key={item.publication_id}>
-                <Td>
-                  <Link href={`/manage/publications/${item.publication_id}`} className={linkClass}>
-                    {item.title}
-                  </Link>
-                  {item.doi ? <p className="text-xs break-all text-ink-muted">{item.doi}</p> : null}
-                  {item.verification_note ? <p className="text-xs text-brand">{item.verification_note}</p> : null}
-                </Td>
-                <Td>{item.authors.join(', ') || '–'}</Td>
-                <Td>{item.publication_year ?? '–'}</Td>
-                <Td>
-                  <VerdictForm action={verifyPublication.bind(null, item.publication_id)} />
-                </Td>
-              </tr>
-            ))}
-          </Table>
-        )}
-        {publications.data ? (
-          <Pager
-            total={publications.data.meta.total}
-            limit={publications.data.meta.limit}
-            offset={pubOffset}
-            hrefFor={(next) => hrefFor({ pub_offset: next })}
-          />
-        ) : null}
-      </Section>
-
-      <Section title={`ไฟล์หลักฐาน (${evidence.data?.meta.total ?? 0})`} description="เฉพาะไฟล์ที่อัปโหลดเสร็จแล้ว">
-        {evidence.error ? (
-          <Notice tone="error">{evidence.error}</Notice>
-        ) : evidence.data?.items.length === 0 ? (
-          <EmptyNote>ไม่มีไฟล์ในสถานะ &quot;{VERIFICATION_LABEL[status]}&quot;</EmptyNote>
-        ) : (
-          <Table head={['ไฟล์', 'เจ้าของใบ', 'อัปโหลด', 'ตรวจ']}>
-            {evidence.data?.items.map((item) => (
-              <tr key={item.evidence_id}>
-                <Td>
-                  <a href={`/manage/evidence/${item.evidence_id}`} className={linkClass} target="_blank" rel="noreferrer">
-                    {item.label ?? item.file_name}
-                  </a>
-                  <p className="text-xs text-ink-muted">
-                    <Link href={`/manage/submissions/${item.submission_id}`} className={linkClass}>
-                      {item.entry_title ?? 'ดูใบภาระงาน'}
-                    </Link>
-                  </p>
-                  {item.verification_note ? <p className="text-xs text-brand">{item.verification_note}</p> : null}
-                </Td>
-                <Td>{item.owner_name_th}</Td>
-                <Td>{formatDate(item.created_at)}</Td>
-                <Td>
-                  <VerdictForm action={verifyEvidence.bind(null, item.evidence_id)} />
-                </Td>
-              </tr>
-            ))}
-          </Table>
-        )}
-        {evidence.data ? (
-          <Pager
-            total={evidence.data.meta.total}
-            limit={evidence.data.meta.limit}
-            offset={evOffset}
-            hrefFor={(next) => hrefFor({ ev_offset: next })}
-          />
-        ) : null}
-      </Section>
+      {assignments ? (
+        <Section title="ที่ต้องตรวจในฐานะผู้ตรวจ" description="อาจารย์ที่ได้รับมอบหมายให้คุณตรวจ แยกตามรอบประเมิน">
+          {assignments.error ? (
+            <Notice tone="error">{assignments.error}</Notice>
+          ) : (
+            <>
+              <ReviewFilterTabs active={filter} assignments={assignments.data?.items ?? []} />
+              <ReviewRounds
+                rounds={rounds}
+                assignments={applyReviewFilter(assignments.data?.items ?? [], filter)}
+              />
+            </>
+          )}
+        </Section>
+      ) : null}
+      {head ? (
+        <Section title="ที่ต้องตรวจในฐานะหัวหน้าสาขา" description="ใบในสาขาของคุณที่ผู้ตรวจรับรองแล้ว รอคุณรับรองและส่งต่อคณะ">
+          {head.error ? <Notice tone="error">{head.error}</Notice> : <HeadReviewRounds
+              rounds={rounds}
+              sheets={(head.data ?? []).filter(
+                ({ submission }) => rounds.find(({ round }) => round.id === submission.round_id)?.state !== 'closed'
+              )}
+            />}
+        </Section>
+      ) : null}
     </div>
   );
 }

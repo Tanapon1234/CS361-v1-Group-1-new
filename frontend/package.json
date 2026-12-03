@@ -7,11 +7,16 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:v2:master-data": "node --test lib/v2/master-data.test.mjs"
+    "test:v2:master-data": "node --test lib/v2/master-data.test.mjs",
+    "test:round-summary": "node --test lib/round-summary.test.ts",
+    "test:timetable": "node --test lib/timetable.test.ts",
+    "test:round-lock": "node --test lib/round-lock.test.ts",
+    "test:import-rows": "node --test lib/import-rows.test.ts"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.0.0",
+    "lucide-react": "1.72.0",
     "next": "16.3.3",
     "react": "19.2.8",
     "react-dom": "19.2.8",

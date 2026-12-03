@@ -22,6 +22,7 @@ from app.v2.models.submission import Submission, SubmissionApproval
 from app.v3.daos.evaluation_round_dao import EvaluationRoundDAO
 from app.v3.daos.evidence_dao import EvidenceDAO
 from app.v3.daos.lecturer_dao import LecturerDAO
+from app.v3.daos.reviewer_assignment_dao import ReviewerAssignmentDAO
 from app.v3.daos.submission_dao import SubmissionDAO
 from app.v3.dtos.common import ListMeta, ListResponse, PageMeta, PageResponse
 from app.v3.dtos.submission_dto import (
@@ -47,7 +48,7 @@ from app.v3.services.access import (
 from app.v3.services.db_errors import is_unique_violation
 from app.v3.services.score_keeper import ScoreKeeper
 from app.v3.services.scoring import ZERO
-from app.v3.services.workflow import STEPS
+from app.v3.services.workflow import STEPS, owner_lock_reason
 from app.v3.storage.object_storage import ObjectStorage
 
 WITHDRAWN_COMMENT = "เจ้าของถอนใบกลับมาแก้ไข"
@@ -83,6 +84,7 @@ class SubmissionService:
         evidence_dao: EvidenceDAO,
         storage: ObjectStorage,
         score_keeper: ScoreKeeper,
+        assignment_dao: ReviewerAssignmentDAO,
     ) -> None:
         self.submission_dao = submission_dao
         self.round_dao = round_dao
@@ -90,6 +92,7 @@ class SubmissionService:
         self.evidence_dao = evidence_dao
         self.storage = storage
         self.score_keeper = score_keeper
+        self.assignment_dao = assignment_dao
 
     # --- submissions --------------------------------------------------------------
 
@@ -136,8 +139,9 @@ class SubmissionService:
         evaluation_round = self.round_dao.get_by_id(data.round_id)
         if evaluation_round is None:
             raise BadRequestError("Evaluation round not found")
-        if not evaluation_round.is_open:
-            raise ConflictError("The evaluation round is not open")
+        reason = owner_lock_reason(evaluation_round, None)
+        if reason:
+            raise ConflictError(reason)
         if lecturer.department_id is None:
             raise BadRequestError("Set the lecturer's department before creating a submission")
         if self.submission_dao.get_by_round_and_lecturer(data.round_id, actor_id) is not None:
@@ -261,6 +265,9 @@ class SubmissionService:
         step = STEPS.get(submission.status)
         if step is None:
             raise ConflictError(f"A {submission.status} submission cannot change any more")
+        evaluation_round = self.round_dao.get_by_id(submission.round_id)
+        if evaluation_round is not None and not evaluation_round.is_open:
+            raise ConflictError("The evaluation round is closed: the sheet is view only")
         # The owner may pull a sent submission back while nobody has accepted it yet: it goes
         # to `returned`, signed as the performer, and the owner edits and sends it again
         withdraws = (
@@ -269,8 +276,14 @@ class SubmissionService:
             and can_sign(actor, submission, SignerRole.PERFORMER)
         )
         signing_role = SignerRole.PERFORMER if withdraws else step.role
+        # Sending a draft or pulling a sent sheet back is the owner's work: it stops at the
+        # deadline. Re-sending a returned sheet does not (owner_lock_reason).
+        if signing_role is SignerRole.PERFORMER:
+            reason = owner_lock_reason(evaluation_round, submission.status)
+            if reason:
+                raise ConflictError(reason)
         if not withdraws:
-            require_signer(actor, submission, step.role)
+            self._require_step_signer(actor, submission, step.role)
 
         changes: dict[str, object] = {}
         if data.decision is ApprovalDecision.RETURNED:
@@ -312,6 +325,22 @@ class SubmissionService:
         return ApprovalResponse.model_validate(approval)
 
     # --- helpers ------------------------------------------------------------------
+
+    def _require_step_signer(self, actor: Actor, submission: Submission, role: SignerRole) -> None:
+        """The reviewer signs the first step. When nobody is assigned to this lecturer in this
+        round (or the assignment has expired), the department head may sign it instead, so a
+        sheet is never stuck; never on their own sheet."""
+        if role is SignerRole.REVIEWER and not can_sign(actor, submission, role):
+            is_head = can_sign(actor, submission, SignerRole.DEPT_CHAIR)
+            if (
+                is_head
+                and not actor.is_lecturer(submission.lecturer_id)
+                and not self.assignment_dao.has_reviewer(
+                    submission.lecturer_id, submission.round_id
+                )
+            ):
+                return
+        require_signer(actor, submission, role)
 
     def _require_submission(self, submission_id: UUID) -> Submission:
         submission = self.submission_dao.get_by_id(submission_id)

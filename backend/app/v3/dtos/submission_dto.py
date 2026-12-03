@@ -53,6 +53,8 @@ class EntryCreateRequest(RequestDTO):
     title: str | None = Field(default=None, max_length=500)
     # A publication of the sheet's owner that this line claims
     publication_id: int | None = Field(default=None, ge=1)
+    # A confirmed teaching offering of the sheet's owner, in the round's academic year
+    teaching_offering_id: UUID | None = None
     course_code: str | None = Field(default=None, max_length=15, examples=["CS222"])
     section_no: str | None = Field(default=None, max_length=10)
     student_count: int | None = Field(default=None, ge=0)
@@ -74,6 +76,7 @@ class EntryUpdateRequest(RequestDTO):
     item_id: int | None = Field(default=None, ge=1, le=32767)
     title: str | None = Field(default=None, max_length=500)
     publication_id: int | None = Field(default=None, ge=1)
+    teaching_offering_id: UUID | None = None
     course_code: str | None = Field(default=None, max_length=15)
     section_no: str | None = Field(default=None, max_length=10)
     student_count: int | None = Field(default=None, ge=0)
@@ -106,6 +109,7 @@ class EntryResponse(ResponseDTO):
     item_id: int
     title: str | None
     publication_id: int | None = None
+    teaching_offering_id: UUID | None = None
     course_code: str | None
     section_no: str | None
     student_count: int | None

@@ -7,20 +7,23 @@ import { signOut } from '@/app/manage/actions/session';
 import { ManageSidebar } from '@/components/manage/sidebar';
 import { secondaryButtonClass } from '@/components/manage/ui';
 import { cognitoEnabled } from '@/lib/auth/cognito';
-import { canReview, isAdmin, isExecutive, isLecturerOnly, mayAssess } from '@/lib/auth/permissions';
+import {
+  canOpenReviewPage,
+  isAdmin,
+  isExecutive,
+  isLecturerOnly,
+  isStaffOnly,
+  mayAssess,
+} from '@/lib/auth/permissions';
+import { listTeachingOfferings } from '@/lib/backend/api';
 import { BackendError, getCurrentUser } from '@/lib/backend/client';
+import { termGroups } from '@/lib/timetable';
+import { ROLE_LABEL } from '@/lib/backend/labels';
 import type { Me } from '@/types/backend';
 
 export const metadata: Metadata = {
   title: { default: 'ระบบจัดการ', template: '%s | ระบบจัดการ' },
   robots: { index: false },
-};
-
-const ROLE_LABEL: Record<string, string> = {
-  staff: 'เจ้าหน้าที่',
-  reviewer: 'ผู้ตรวจสอบ',
-  executive: 'ผู้บริหาร',
-  admin: 'ผู้ดูแลระบบ',
 };
 
 /** Who is signed in, shown on every /manage page */
@@ -33,7 +36,9 @@ async function CurrentUserBar() {
   } catch (error) {
     problem = error instanceof BackendError ? error.message : 'โหลดข้อมูลผู้ใช้ไม่สำเร็จ';
   }
-  const roles = (me?.roles ?? []).filter((role) => role in ROLE_LABEL).map((role) => ROLE_LABEL[role]);
+  const roles = (me?.roles ?? [])
+    .filter((role) => role !== 'lecturer' && role in ROLE_LABEL)
+    .map((role) => ROLE_LABEL[role]);
 
   return (
     <div className="border-b border-line bg-surface-alt">
@@ -43,8 +48,7 @@ async function CurrentUserBar() {
             <span className="text-brand">{problem}</span>
           ) : me ? (
             <>
-              {cognito ? 'เข้าสู่ระบบในชื่อ' : 'กำลังใช้งานในชื่อ'}{' '}
-              <strong className="text-ink">{me.lecturer.name_th}</strong>
+              {cognito ? 'เข้าสู่ระบบในชื่อ' : 'กำลังใช้งานในชื่อ'} <strong className="text-ink">{me.lecturer.name_th}</strong>
               {roles.length ? <span> · {roles.join(', ')}</span> : null}
             </>
           ) : cognito ? (
@@ -88,18 +92,31 @@ async function CurrentUserBar() {
 
 export default async function ManageLayout({ children }: { children: ReactNode }) {
   const me = await getCurrentUser().catch(() => null);
+  // Courses staff added for this lecturer that wait for them: a red count on the menu, linking
+  // straight to the first term that has one
+  const pending =
+    me && !isStaffOnly(me)
+      ? (await listTeachingOfferings(me.lecturer.lecturer_id).catch(() => null))?.items.filter(
+          (offering) => !offering.confirmed_by_owner,
+        ) ?? []
+      : [];
+  const pendingTerm = termGroups(pending)[0];
   return (
     <div>
       <CurrentUserBar />
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:grid lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-8 lg:py-10">
-        <aside className="mb-6 lg:mb-0">
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8 lg:py-10">
+        <aside className="mb-6 lg:mb-0 lg:border-r lg:border-line lg:pr-4">
           <ManageSidebar
             access={{
               assess: mayAssess(me),
-              review: canReview(me),
+              review: canOpenReviewPage(me),
               executive: isExecutive(me),
               admin: isAdmin(me),
               lecturerOnly: isLecturerOnly(me),
+              staffOnly: isStaffOnly(me),
+              pendingOfferings: pendingTerm
+                ? { count: pending.length, href: `/manage/teaching-offerings?term=${pendingTerm.key}` }
+                : null,
               selfId: me?.lecturer.lecturer_id ?? null,
             }}
           />

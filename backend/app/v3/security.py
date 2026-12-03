@@ -16,6 +16,14 @@ class Role(StrEnum):
     ADMIN = "admin"
 
 
+#: Roles an admin grants from the app (user_role). Three roles are not granted: `lecturer` is
+#: implicit, `reviewer` is derived from an active reviewer_assignment, and `executive` is the
+#: department head, derived from holding EXECUTIVE_POSITION today.
+GRANTABLE_ROLES = frozenset({Role.STAFF, Role.ADMIN})
+
+#: The single department's head: whoever holds this position today is `executive`.
+EXECUTIVE_POSITION = PositionCode.DEPT_CHAIR
+
 #: Roles that may see everyone's data (not change it). Reviewer is deliberately excluded
 #: (V4 #291 follow-up): a reviewer is a plain lecturer except for the verification queue
 #: of lecturers assigned to them (reviewer_assignment) — not a general "see everyone" role.
@@ -39,11 +47,15 @@ class Actor:
     """The caller. `lecturer_id` is None only for a dev-header script acting by role alone.
 
     `positions` are the member_position rows held today (they decide signing and assessing).
+    `reviewing` are the active reviewer assignments (they decide which sheets a reviewer reads).
     """
 
     lecturer_id: UUID | None
     roles: frozenset[Role]
     positions: frozenset[HeldPosition] = field(default_factory=frozenset)
+    #: (reviewee lecturer_id, round_id) pairs this caller reviews right now: they may read
+    #: that lecturer's sheet in that round and verdict it (V4 #335)
+    reviewing: frozenset[tuple[UUID, int]] = field(default_factory=frozenset)
 
     def has_any(self, *roles: Role) -> bool:
         """Admin counts as every role."""

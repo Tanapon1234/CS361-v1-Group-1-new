@@ -5,12 +5,18 @@ Years are Buddhist Era like `evaluation_round.academic_year`; `publication.publi
 is C.E., so a publication counts for academic year `publication_year + 543`.
 Publications belong to the academic-work category (code 2 in rubric version 1), so they are
 left out when another category is asked for.
+
+`rounds` gives each evaluation round in the year range with the lecturer's sheet scored the
+same way as `/submissions/{id}/summary` (ScoreKeeper), so the summary page and the sheet always
+agree. The category filter does not narrow `rounds`: the minimums are about the whole sheet.
 """
 
 from decimal import Decimal
 from uuid import UUID
 
 from app.core.exceptions import ForbiddenError, NotFoundError
+from app.v2.models.rubric import RubricCategory
+from app.v2.models.submission import EvaluationRound, Submission
 from app.v3.daos.lecturer_dao import LecturerDAO
 from app.v3.daos.lecturer_work_dao import LecturerWorkDAO, WorkEntryRow
 from app.v3.dtos.lecturer_work_dto import (
@@ -20,10 +26,16 @@ from app.v3.dtos.lecturer_work_dto import (
     WorkCategoryGroup,
     WorkEntryResponse,
     WorkPublicationResponse,
+    WorkRound,
+    WorkRoundCategory,
+    WorkRoundCut,
+    WorkRoundSubmission,
     WorkYearGroup,
 )
 from app.v3.security import Actor
 from app.v3.services.access import signer_departments
+from app.v3.services.score_keeper import Rubric, ScoreKeeper
+from app.v3.services.scoring import Totals
 
 BUDDHIST_ERA_OFFSET = 543
 PUBLICATION_CATEGORY_CODE = "2"
@@ -31,9 +43,12 @@ ZERO = Decimal(0)
 
 
 class LecturerWorkService:
-    def __init__(self, work_dao: LecturerWorkDAO, lecturer_dao: LecturerDAO) -> None:
+    def __init__(
+        self, work_dao: LecturerWorkDAO, lecturer_dao: LecturerDAO, score_keeper: ScoreKeeper
+    ) -> None:
         self.work_dao = work_dao
         self.lecturer_dao = lecturer_dao
+        self.score_keeper = score_keeper
 
     def get_work(
         self, lecturer_id: UUID, actor: Actor, query: LecturerWorkQuery
@@ -105,6 +120,66 @@ class LecturerWorkService:
             years=years,
             total=len(rows) + len(publications),
             available_years=sorted(all_years, reverse=True),
+            rounds=self._rounds(lecturer_id, query),
+        )
+
+    def _rounds(self, lecturer_id: UUID, query: LecturerWorkQuery) -> list[WorkRound]:
+        pairs = self.work_dao.list_rounds(lecturer_id)
+        # A closed round before the lecturer's first sheet is not a missed round: they were
+        # probably not on staff yet. Open rounds always show, so a new lecturer sees what to do.
+        # The first sheet is looked for in every round, not only the filtered years.
+        starts = [r.period_start for r, submission in pairs if submission is not None]
+        first_start = min(starts) if starts else None
+        year_from, year_to = query.academic_year_from, query.academic_year_to
+        return [
+            self._round(evaluation_round, submission)
+            for evaluation_round, submission in pairs
+            if (year_from is None or evaluation_round.academic_year >= year_from)
+            and (year_to is None or evaluation_round.academic_year <= year_to)
+            and (
+                submission is not None
+                or evaluation_round.is_open
+                or (first_start is not None and evaluation_round.period_start >= first_start)
+            )
+        ]
+
+    def _round(self, evaluation_round: EvaluationRound, submission: Submission | None) -> WorkRound:
+        rubric = self.score_keeper.rubric_of_round(evaluation_round)
+        version = rubric.version
+        sheet = None
+        if submission is not None:
+            totals = self.score_keeper.totals(submission, rubric)
+            sheet = WorkRoundSubmission(
+                submission_id=submission.id,
+                status=submission.status,
+                categories=[
+                    WorkRoundCategory(
+                        code=category.code,
+                        name_th=category.name_th,
+                        cap=category.cap,
+                        raw_score=totals.categories.get(category.id, (ZERO, ZERO))[0],
+                        capped_score=totals.categories.get(category.id, (ZERO, ZERO))[1],
+                        cuts=_cuts(category, rubric, totals),
+                    )
+                    for category in rubric.categories
+                ],
+                raw_total=totals.raw_total,
+                capped_total=totals.capped_total,
+                teaching_credits=totals.teaching_credits,
+            )
+        return WorkRound(
+            round_id=evaluation_round.id,
+            name_th=evaluation_round.name_th,
+            academic_year=evaluation_round.academic_year,
+            semester=evaluation_round.semester,
+            period_start=evaluation_round.period_start,
+            period_end=evaluation_round.period_end,
+            submit_due_at=evaluation_round.submit_due_at,
+            is_open=evaluation_round.is_open,
+            min_required=version.min_required,
+            min_teaching_credits=version.min_teaching_credits,
+            overall_cap=version.overall_cap,
+            submission=sheet,
         )
 
     @staticmethod
@@ -147,6 +222,62 @@ class LecturerWorkService:
         ]
 
 
+def _cuts(category: RubricCategory, rubric: Rubric, totals: Totals) -> list[WorkRoundCut]:
+    """Each cap in this category that cut points. A section's own cut is what its entries and
+    its (already capped) child sections added up to, minus what it counts for; the category's
+    cut is what its top sections counted for, minus the category's capped score."""
+    sections = [
+        s for s in rubric.sections if s.category_id == category.id and s.id in totals.sections
+    ]
+    ids = {s.id for s in sections}
+    cuts: list[WorkRoundCut] = []
+    for section in sections:
+        if section.cap is None:
+            continue
+        raw, counted = totals.sections[section.id]
+        children_cut = sum(
+            (
+                totals.sections[c.id][0] - totals.sections[c.id][1]
+                for c in sections
+                if c.parent_id == section.id
+            ),
+            ZERO,
+        )
+        before = raw - children_cut
+        if before > counted:
+            cuts.append(
+                WorkRoundCut(
+                    level="section",
+                    code=section.code,
+                    name_th=section.name_th,
+                    cap=section.cap,
+                    before_cap=before,
+                    counted=counted,
+                )
+            )
+    top = sum(
+        (
+            totals.sections[s.id][1]
+            for s in sections
+            if s.parent_id is None or s.parent_id not in ids
+        ),
+        ZERO,
+    )
+    counted = totals.categories.get(category.id, (ZERO, ZERO))[1]
+    if top > counted:
+        cuts.append(
+            WorkRoundCut(
+                level="category",
+                code=category.code,
+                name_th=category.name_th,
+                cap=category.cap,
+                before_cap=top,
+                counted=counted,
+            )
+        )
+    return cuts
+
+
 def _entry(row: WorkEntryRow, evidence_count: int) -> WorkEntryResponse:
     return WorkEntryResponse(
         entry_id=row.entry.id,
@@ -164,6 +295,7 @@ def _entry(row: WorkEntryRow, evidence_count: int) -> WorkEntryResponse:
         quantity=row.entry.quantity,
         score=row.entry.score,
         evidence_count=evidence_count,
+        publication_id=row.entry.publication_id,
     )
 
 

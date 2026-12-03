@@ -163,7 +163,7 @@ export default async function FacultyProfilePage({ params }: ProfilePageProps) {
                   <li key={link.id}>
                     <a
                       href={`#${link.id}`}
-                      className="block rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap text-ink-muted transition-colors hover:bg-brand-soft hover:text-brand"
+                      className="block rounded-lg px-3 py-2.5 text-sm lg:py-2 font-medium whitespace-nowrap text-ink-muted transition-colors hover:bg-brand-soft hover:text-brand"
                     >
                       {link.label}
                     </a>
