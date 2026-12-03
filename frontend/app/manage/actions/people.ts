@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { backend } from '@/lib/backend/client';
 import { attempt, bool, int, requiredText, text, type ActionState } from '@/lib/backend/form';
 import { DEPARTMENT_POSITIONS } from '@/lib/backend/labels';
+import { chairsByDepartment } from '@/lib/dept-chairs';
 import type { Department, Lecturer } from '@/types/backend';
 
 // --- lecturers ---------------------------------------------------------------------
@@ -147,4 +148,45 @@ export async function deletePosition(
     () => backend('DELETE', `/lecturers/${lecturerId}/positions/${positionId}`),
     'ลบแล้ว'
   );
+}
+
+/** The day before a YYYY-MM-DD date */
+function dayBefore(day: string): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - 1);
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * Appoint the department head (admin): the new chair starts on the chosen day and whoever holds
+ * the position in that department ends the day before, so a department has one head at a time.
+ */
+export async function appointDeptChair(_: ActionState, form: FormData): Promise<ActionState> {
+  const departmentId = int(form, 'department_id');
+  const lecturerId = requiredText(form, 'lecturer_id');
+  const start = requiredText(form, 'start_date');
+  if (departmentId === null || !lecturerId || !start) {
+    return { ok: false, message: 'เลือกสาขา อาจารย์ และวันเริ่มวาระ' };
+  }
+  const current = (await chairsByDepartment(start)).get(departmentId) ?? [];
+  if (current.some((chair) => chair.lecturer.lecturer_id === lecturerId)) {
+    return { ok: false, message: 'อาจารย์ท่านนี้เป็นหัวหน้าสาขานี้อยู่แล้วในวันนั้น' };
+  }
+  const later = current.find((chair) => chair.position.start_date >= start);
+  if (later) {
+    return {
+      ok: false,
+      message: `${later.lecturer.name_th} เริ่มวาระตั้งแต่ ${later.position.start_date} วันเริ่มของคนใหม่ต้องหลังจากนั้น`,
+    };
+  }
+  return attempt(async () => {
+    for (const chair of current) {
+      await backend('PATCH', `/lecturers/${chair.lecturer.lecturer_id}/positions/${chair.position.id}`, {
+        body: { end_date: dayBefore(start) },
+      });
+    }
+    await backend('POST', `/lecturers/${lecturerId}/positions`, {
+      body: { position: 'dept_chair', department_id: departmentId, start_date: start, end_date: null },
+    });
+  }, 'แต่งตั้งหัวหน้าสาขาแล้ว');
 }
