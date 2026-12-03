@@ -23,9 +23,14 @@ class S3ObjectStorage(ObjectStorage):
     def __init__(self, *, bucket_name: str, region: str, client: Any = None) -> None:
         self.bucket_name = bucket_name
         self.region = region
-        # SigV4 so presigned URLs work in every region; the client is thread-safe
+        # SigV4 on the regional virtual-hosted endpoint: the global s3.amazonaws.com
+        # redirects a new bucket outside us-east-1, and the signature then fails
+        # (#426). The client is thread-safe.
         self.client = client or boto3.client(
-            "s3", region_name=region, config=Config(signature_version="s3v4")
+            "s3",
+            region_name=region,
+            endpoint_url=f"https://s3.{region}.amazonaws.com",
+            config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}),
         )
 
     def create_presigned_upload(

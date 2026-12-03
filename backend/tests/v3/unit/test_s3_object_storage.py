@@ -51,3 +51,17 @@ def test_head_object_returns_size(storage: S3ObjectStorage) -> None:
 
     assert stored is not None
     assert (stored.size_bytes, stored.content_type) == (42, "application/pdf")
+
+
+def test_presigned_urls_use_the_regional_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "test")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "test")
+    storage = S3ObjectStorage(bucket_name="bucket-x", region="ap-southeast-1")
+    download = storage.create_presigned_download(
+        key="lecturers/a/profile-image/b.jpg", file_name="b.jpg", expires_in_seconds=60
+    )
+    upload = storage.create_presigned_upload(
+        key="k", content_type="image/jpeg", max_size_bytes=10, expires_in_seconds=60
+    )
+    assert download.url.startswith("https://bucket-x.s3.ap-southeast-1.amazonaws.com/")
+    assert upload.url.startswith("https://bucket-x.s3.ap-southeast-1.amazonaws.com/")
