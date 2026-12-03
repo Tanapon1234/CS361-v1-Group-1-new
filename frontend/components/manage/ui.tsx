@@ -242,7 +242,7 @@ export function Stat({ label, value, hint }: { label: string; value: ReactNode; 
 }
 
 /** Horizontal scroll on small screens instead of squeezing columns */
-export function Table({ head, children }: { head: ReactNode[]; children: ReactNode }) {
+export function Table({ head, children, foot }: { head: ReactNode[]; children: ReactNode; foot?: ReactNode }) {
   return (
     <div className="overflow-x-auto border-y border-line">
       <table className="w-full min-w-[40rem] text-left text-sm">
@@ -258,6 +258,7 @@ export function Table({ head, children }: { head: ReactNode[]; children: ReactNo
         <tbody className="divide-y divide-line-soft [&>tr]:transition-colors [&>tr]:duration-150 [&>tr:hover]:bg-line-soft/50">
           {children}
         </tbody>
+        {foot ? <tfoot className="border-t border-line font-semibold text-ink">{foot}</tfoot> : null}
       </table>
     </div>
   );

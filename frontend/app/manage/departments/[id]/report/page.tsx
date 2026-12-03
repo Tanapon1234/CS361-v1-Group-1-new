@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { FileSpreadsheet } from 'lucide-react';
 import { notFound, redirect } from 'next/navigation';
 
 import {
@@ -16,7 +17,8 @@ import {
   secondaryButtonClass,
   withQuery,
 } from '@/components/manage/ui';
-import { signsForDepartment, viewsAll } from '@/lib/auth/permissions';
+import { YearTotals } from '@/components/manage/year-totals';
+import { isAdmin, isExecutive, signsForDepartment, viewsAll } from '@/lib/auth/permissions';
 import {
   getDepartmentReport,
   listDepartments,
@@ -29,12 +31,8 @@ import {
 } from '@/lib/backend/api';
 import { getCurrentUser } from '@/lib/backend/client';
 import { formatScore } from '@/lib/backend/labels';
-import type {
-  DepartmentReport,
-  DepartmentReportCategoryRow,
-  DepartmentReportMissingRow,
-  RubricCategory,
-} from '@/types/backend';
+import { fromDepartmentReport, missingByLecturer, yearTotals } from '@/lib/department-totals';
+import type { DepartmentReport, RubricCategory } from '@/types/backend';
 
 export const metadata: Metadata = { title: 'รายงานสาขา' };
 
@@ -98,7 +96,13 @@ export default async function DepartmentReportPage({
     <div className="space-y-6">
       <PageHeader
         title={`รายงานสาขา: ${department.name_th}`}
-        back={{ href: '/manage/departments', label: 'สาขาวิชา' }}
+        back={
+          isAdmin(me)
+            ? { href: '/manage/departments', label: 'สาขาวิชา' }
+            : isExecutive(me) || signsForDepartment(me)
+              ? { href: '/manage/department-overview', label: 'ภาพรวมสาขา' }
+              : undefined
+        }
         description="สรุปคะแนนภาระงานของอาจารย์ในสาขา แยกตามปีการศึกษาและหมวดงาน"
       />
 
@@ -166,102 +170,101 @@ export default async function DepartmentReportPage({
 }
 
 function ReportResult({ report, departmentId }: { report: DepartmentReport; departmentId: number }) {
-  const lecturers = groupByLecturer(report.rows);
-  const missingByYear = groupMissingByYear(report.missing);
+  const { categories, rows } = fromDepartmentReport(report);
+  const allYears = Array.from(
+    { length: report.academic_year_to - report.academic_year_from + 1 },
+    (_, index) => report.academic_year_to - index
+  );
+  const people = rows.toSorted((a, b) => a.name.localeCompare(b.name, 'th') || b.year - a.year);
+  const missing = missingByLecturer(report.missing);
+  const noYear = missing.filter((person) => person.years.length === allYears.length);
+  const someYears = missing.filter((person) => person.years.length < allYears.length);
   const when =
     report.academic_year_from === report.academic_year_to
       ? `ปีการศึกษา ${report.academic_year_from}`
       : `ปีการศึกษา ${report.academic_year_from}-${report.academic_year_to}`;
+  const query = {
+    academic_year_from: report.academic_year_from,
+    academic_year_to: report.academic_year_to,
+    category_code: report.category_code,
+    lecturer_id: report.lecturer_id,
+  };
 
   return (
     <>
-      <p className="text-sm text-ink-muted">
-        {when}
-        {' · '}
+      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-ink-muted">
+        <span>{when}</span>
         <a
-          href={withQuery(`/manage/departments/${departmentId}/report/csv`, {
-            academic_year_from: report.academic_year_from,
-            academic_year_to: report.academic_year_to,
-            category_code: report.category_code,
-            lecturer_id: report.lecturer_id,
-          })}
-          className={linkClass}
+          href={withQuery(`/manage/departments/${departmentId}/report/xlsx`, query)}
+          download
+          className={`${linkClass} inline-flex items-center gap-1.5`}
         >
+          <FileSpreadsheet aria-hidden size={16} strokeWidth={1.75} />
+          ดาวน์โหลด Excel
+        </a>
+        <a href={withQuery(`/manage/departments/${departmentId}/report/csv`, query)} className={linkClass}>
           ดาวน์โหลด CSV
         </a>
       </p>
 
-      {lecturers.length === 0 ? (
-        <EmptyNote>ไม่พบข้อมูลในช่วงปีนี้</EmptyNote>
-      ) : (
-        lecturers.map((lecturer) => (
-          <Section
-            key={lecturer.lecturer_id}
-            title={lecturer.name_th}
-            description={`คะแนนรวม ${formatScore(lecturer.totalCapped)}`}
-          >
-            <Table head={['ปีการศึกษา', 'หมวด', 'คะแนนดิบ', 'คะแนนหลังตัดเพดาน']}>
-              {lecturer.rows.map((row) => (
-                <tr key={`${row.academic_year}-${row.category_code}`}>
-                  <Td>{row.academic_year}</Td>
-                  <Td>
-                    {row.category_code}. {row.category_name_th}
-                  </Td>
-                  <Td>{formatScore(row.raw_score)}</Td>
-                  <Td>{formatScore(row.capped_score)}</Td>
-                </tr>
-              ))}
-            </Table>
-          </Section>
-        ))
-      )}
+      <YearTotals
+        years={yearTotals(rows, categories, allYears)}
+        categories={categories}
+        basis="เฉพาะใบที่ส่งแล้ว (คะแนนที่บันทึกไว้ตอนส่ง) คะแนนหลังตัดเพดาน แต่ละปีเท่ากับผลรวมของแถวปีนั้นในตารางรายคนด้านล่าง"
+      />
 
-      {missingByYear.length > 0 ? (
-        <Section title="ยังไม่มีข้อมูล" description="อาจารย์ที่ยังไม่มีใบส่งในปีนั้น">
-          <ul className="space-y-3 text-sm">
-            {missingByYear.map(({ academic_year, names }) => (
-              <li key={academic_year}>
-                <span className="font-semibold text-ink">ปีการศึกษา {academic_year}:</span>{' '}
-                <span className="text-ink-muted">{names.join(', ')}</span>
-              </li>
+      <section aria-labelledby="per-person" className="space-y-3">
+        <h2 id="per-person" className="text-base font-semibold text-ink">
+          รายคน
+        </h2>
+        {people.length === 0 ? (
+          <EmptyNote>ไม่พบข้อมูลในช่วงปีนี้</EmptyNote>
+        ) : (
+          <Table head={['อาจารย์', 'ปีการศึกษา', ...categories.map((c) => `หมวด ${c.code}`), 'รวม']}>
+            {people.map((row, index) => (
+              <tr key={`${row.lecturerId}-${row.year}`}>
+                <Td className="whitespace-nowrap font-medium text-ink">
+                  {index > 0 && people[index - 1].lecturerId === row.lecturerId ? null : row.name}
+                </Td>
+                <Td>{row.year}</Td>
+                {categories.map((c) => (
+                  <Td key={c.code} className="text-right">
+                    {formatScore(row.scores[c.code] ?? 0)}
+                  </Td>
+                ))}
+                <Td className="text-right font-semibold text-ink">{formatScore(row.total)}</Td>
+              </tr>
             ))}
-          </ul>
-        </Section>
+          </Table>
+        )}
+      </section>
+
+      {missing.length > 0 ? (
+        <details className="group">
+          <summary className="cursor-pointer text-base font-semibold text-ink">
+            ยังไม่มีข้อมูล {missing.length} คน
+          </summary>
+          <div className="mt-3 space-y-3 text-sm leading-7">
+            {noYear.length ? (
+              <p>
+                <span className="font-medium text-ink">ไม่มีข้อมูลเลยใน{when} ({noYear.length} คน):</span>{' '}
+                <span className="text-ink-muted">{noYear.map((person) => person.name).join(' · ')}</span>
+              </p>
+            ) : null}
+            {someYears.length ? (
+              <ul className="divide-y divide-line-soft border-y border-line-soft">
+                {someYears.map((person) => (
+                  <li key={person.name} className="flex flex-wrap justify-between gap-x-4 py-2">
+                    <span className="text-ink">{person.name}</span>
+                    <span className="tabular-nums text-ink-muted">ไม่มีข้อมูลปี {person.years.join(', ')}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        </details>
       ) : null}
     </>
   );
 }
 
-function groupByLecturer(rows: DepartmentReportCategoryRow[]) {
-  const map = new Map<
-    string,
-    { lecturer_id: string; name_th: string; rows: DepartmentReportCategoryRow[]; totalCapped: number }
-  >();
-  for (const row of rows) {
-    const existing = map.get(row.lecturer_id);
-    if (existing) {
-      existing.rows.push(row);
-      existing.totalCapped += row.capped_score;
-    } else {
-      map.set(row.lecturer_id, {
-        lecturer_id: row.lecturer_id,
-        name_th: row.name_th,
-        rows: [row],
-        totalCapped: row.capped_score,
-      });
-    }
-  }
-  return [...map.values()].sort((a, b) => a.name_th.localeCompare(b.name_th));
-}
-
-function groupMissingByYear(missing: DepartmentReportMissingRow[]) {
-  const map = new Map<number, string[]>();
-  for (const row of missing) {
-    const names = map.get(row.academic_year) ?? [];
-    names.push(row.name_th);
-    map.set(row.academic_year, names);
-  }
-  return [...map.entries()]
-    .map(([academic_year, names]) => ({ academic_year, names }))
-    .sort((a, b) => b.academic_year - a.academic_year);
-}

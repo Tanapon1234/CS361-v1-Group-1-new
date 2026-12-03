@@ -146,6 +146,7 @@ scripts/deploy-all.sh              # foundation -> migrations -> cognito -> back
 |---|---|
 | backend, API, schema, ตัวอย่างเรียกใช้ | [backend/README.md](backend/README.md) |
 | frontend และตัวแปร environment | [frontend/README.md](frontend/README.md) |
+| รายงานระดับสาขา (V4) และ TC1/TC2 | [docs/v4-reporting.md](docs/v4-reporting.md) |
 | บทบาทและตารางสิทธิ์ | [docs/v2/permissions.md](docs/v2/permissions.md) |
 | ความปลอดภัย | [docs/v2/security.md](docs/v2/security.md) |
 | ต่อ database จาก Lambda | [docs/v2/backend-db-connection-decision.md](docs/v2/backend-db-connection-decision.md) |

@@ -17,9 +17,8 @@ import { keepToSelf } from '@/lib/auth/guards';
 import { canEditLecturer, canManage } from '@/lib/auth/permissions';
 import { getLecturer, listDepartments, listPositions } from '@/lib/backend/api';
 import { getCurrentUser } from '@/lib/backend/client';
-import { isStaffAccount } from '@/lib/staff-account';
 import { DEPARTMENT_POSITIONS, POSITION_LABEL, formatDate } from '@/lib/backend/labels';
-import type { PositionCode } from '@/types/backend';
+import type { Position, PositionCode } from '@/types/backend';
 
 export const metadata: Metadata = { title: 'ข้อมูลอาจารย์' };
 
@@ -29,9 +28,14 @@ export default async function LecturerPage({ params }: { params: Promise<{ id: s
   const lecturer = await getLecturer(id);
   if (!lecturer) notFound();
 
-  const [departments, positions, me] = await Promise.all([listDepartments(), listPositions(id), getCurrentUser()]);
+  // A staff account has no positions (the backend answers 404), so it never asks for them
+  const staff = lecturer.kind === 'staff';
+  const [departments, positions, me] = await Promise.all([
+    listDepartments(),
+    staff ? Promise.resolve({ items: [] as Position[] }) : listPositions(id),
+    getCurrentUser(),
+  ]);
   const manage = canManage(me);
-  const staff = await isStaffAccount(id, me);
   const editable = canEditLecturer(me, id);
   const departmentName = new Map(departments.items.map((d) => [d.id, d.name_th]));
   const today = new Date().toISOString().slice(0, 10);
