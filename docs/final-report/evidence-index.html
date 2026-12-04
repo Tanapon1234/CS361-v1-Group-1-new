@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>CS361 Final Report: ระบบผลงานและภาระงานอาจารย์</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap');
+  @page { size: A4; margin: 20mm 18mm 18mm 18mm; }
+  * { box-sizing: border-box; }
+  body { font-family: 'Sarabun', 'Noto Sans Thai', sans-serif; font-size: 11.5pt; line-height: 1.55; color: #1f2328; margin: 0; }
+  h1 { font-size: 17pt; margin: 0 0 8pt; padding-bottom: 4pt; border-bottom: 1.5pt solid #b0002a; break-after: avoid; }
+  h2 { font-size: 13pt; margin: 14pt 0 5pt; break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 10pt 0 3pt; break-after: avoid; }
+  p { margin: 0 0 6pt; }
+  ul, ol { margin: 0 0 6pt; padding-left: 18pt; }
+  li { margin-bottom: 2pt; }
+  table { width: 100%; border-collapse: collapse; margin: 4pt 0 10pt; font-size: 10pt; break-inside: auto; }
+  th, td { border: 0.6pt solid #c9cdd2; padding: 3pt 5pt; vertical-align: top; text-align: left; }
+  th { background: #f2f3f5; font-weight: 600; }
+  tr { break-inside: avoid; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  code { font-family: 'DejaVu Sans Mono', monospace; font-size: 8.6pt; background: #f2f3f5; padding: 0 2pt; border-radius: 2pt; }
+  .chapter { break-before: page; }
+  .muted { color: #59636e; }
+  .small { font-size: 9.5pt; }
+  figure { margin: 6pt 0 10pt; break-inside: avoid; }
+  figure img { width: 100%; border: 0.6pt solid #c9cdd2; }
+  figcaption { font-size: 9.5pt; color: #59636e; margin-top: 3pt; }
+  .ok { color: #1a7f37; font-weight: 600; }
+  .part { color: #9a6700; font-weight: 600; }
+
+  /* cover */
+  .cover { height: 250mm; display: flex; flex-direction: column; justify-content: space-between; }
+  .cover .top { margin-top: 30mm; }
+  .cover .course { font-size: 12pt; color: #59636e; letter-spacing: 0.5pt; }
+  .cover .title { font-size: 26pt; font-weight: 700; line-height: 1.25; margin: 10pt 0 4pt; }
+  .cover .en { font-size: 14pt; color: #59636e; }
+  .cover .rule { width: 60mm; height: 2pt; background: #b0002a; margin: 16pt 0; }
+  .cover .kind { font-size: 15pt; font-weight: 600; }
+  .cover .who { font-size: 12pt; }
+  .cover .who td { border: none; padding: 1pt 12pt 1pt 0; font-size: 12pt; }
+
+  /* architecture diagram */
+  .arch { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6pt; margin: 6pt 0 4pt; font-size: 9.5pt; break-inside: avoid; }
+  .box { border: 0.8pt solid #8c959f; border-radius: 4pt; padding: 4pt 6pt; background: #fff; }
+  .box b { display: block; font-size: 10pt; }
+  .zone { border: 1pt dashed #b0002a; border-radius: 6pt; padding: 6pt; grid-column: 1 / span 3; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6pt; }
+  .zone .label { grid-column: 1 / span 3; font-size: 9pt; color: #b0002a; font-weight: 600; }
+  .arrow { grid-column: 1 / span 3; text-align: center; color: #59636e; font-size: 9pt; }
+</style>
+</head>
+<body><section >
+<h1>Evidence Index</h1><div style="margin-bottom:10pt"><div class="muted small">CS361 Cloud Projects · โจทย์ที่ 2 · ระบบผลงานและภาระงานอาจารย์ (Faculty Output &amp; Workload Management System)</div>
+<div class="small">ธนพล เตชะอนันตกิจ · 6709450016 · กลุ่ม G900-01 · 3 ธันวาคม 2569</div></div>
+<p class="small muted">หลักฐานของแต่ละ requirement อ้างเป็นชื่อไฟล์ใน repository, หมายเลข PR และผลที่วัดหรือตรวจได้จริง เพื่อให้ตรวจสอบได้จากเอกสารฉบับนี้ฉบับเดียว</p>
+<table style="font-size:9.2pt">
+  <tr><th style="width:7%">ID</th><th style="width:25%">สิ่งที่อ้าง</th><th>หลักฐาน</th></tr>
+  <tr><td><b>FR1</b></td><td>ผู้ใช้ทั่วไปดูโปรไฟล์และผลงานที่เผยแพร่ได้ ไม่ต้อง login</td><td>หน้า /faculties แสดง 22 ท่าน (ภาพ ก.1) · <code>public_faculty_service.py</code> คืนเฉพาะอาจารย์ที่ active และมีสาขา ไม่คืนอีเมลหรือเบอร์โทร · test <code>test_a_lecturer_record_without_a_department_is_not_public</code> · PR #425, #234 · ตรวจบน production: บัญชี admin ได้ 404 จากหน้าสาธารณะ</td></tr>
+  <tr><td><b>FR2</b></td><td>เก็บข้อมูลหลายประเภท หลายปี</td><td><code>database/migrations/</code> 001–018 (ใบภาระงานต่อรอบ, รายการตามหมวดเกณฑ์, ผลงานตีพิมพ์, รายวิชาที่สอน, หลักฐาน) · seed มีรอบประเมิน 3 รอบ · PR #110, #165, #357</td></tr>
+  <tr><td><b>FR3</b></td><td>อาจารย์เพิ่ม แก้ ติดตามข้อมูลตัวเอง</td><td>หน้า "ใบภาระงาน" และ "สรุปภาระงานของฉัน" เทียบเกณฑ์ขั้นต่ำ เพดาน และรอบก่อน · ใบของรอบที่ปิดแล้วดูได้อย่างเดียว · PR #378, #348</td></tr>
+  <tr><td><b>FR4</b></td><td>เก็บหลักฐานประกอบ</td><td><code>lecturer_file_service.py</code>: presign → อัปโหลดตรงเข้า S3 → complete ตรวจชนิดและขนาดไฟล์ · PR #228, #241 · ตรวจจริง: อัปโหลดรูปอาจารย์ 22 รูปผ่านขั้นตอนนี้ และลิงก์ทั้ง 22 เปิดได้ (PR #427)</td></tr>
+  <tr><td><b>FR5</b></td><td>login และสิทธิ์ตามบทบาท</td><td><code>app/core/cognito.py</code> ตรวจ ID token · <code>ROUTE_RULES</code> ใน <code>app/v3/permissions.py</code> และ test ที่ล้มถ้ามี route ไม่มีกฎ · PR #244–#249, #251, #254, #409 · ตรวจบน production: login ผ่าน Cognito ได้ทั้ง admin, หัวหน้าสาขา, เจ้าหน้าที่ · ไม่ login ได้ 401 · dev header ได้ 401</td></tr>
+  <tr><td><b>FR6</b></td><td>ตรวจ รับรอง ส่งกลับแก้ไข</td><td>สถานะ pending / verified / rejected พร้อมเหตุผล · ผู้ตรวจรับรองได้เฉพาะคนที่ได้รับมอบหมายในรอบที่เปิด และรับรองของตัวเองไม่ได้ · PR #252, #332, #336, #342, #344</td></tr>
+  <tr><td><b>FR7</b></td><td>สรุปตามปี ประเภทงาน เงื่อนไข</td><td>สรุปรายคนกรองช่วงปี หมวด สถานะ · <code>GET /departments/{id}/report</code> · PR #269, #378</td></tr>
+  <tr><td><b>FR8</b></td><td>ข้อมูลรวมระดับสาขา ค้นหา กรอง เปรียบเทียบ</td><td>ภาพรวมสาขาของหัวหน้าสาขา (ภาพ ก.2) และรายงานสาขาแบบช่วงปี รายชื่อคนที่ยังไม่มีข้อมูลแยกตามปี · PR #407, #411, #414</td></tr>
+  <tr><td><b>FR9</b></td><td>ร่าง Workload Sheet และรายงาน export ได้</td><td>ใบภาระงานส่งออกเป็นแบบฟอร์ม Excel ของคณะและ PDF (PR #405) · รายงานสาขาเป็น Excel ที่ยอดรวมเป็นสูตร SUMIF/COUNTIF (PR #414) และ CSV (PR #275) · คำนวณใหม่ใน LibreOffice: 0 error ค่าตรงกับหน้าเว็บ</td></tr>
+  <tr><td><b>FR10</b></td><td>รับหรือแลกเปลี่ยนข้อมูลจากระบบอื่น</td><td>นำเข้าอาจารย์จาก V1 snapshot ผ่าน API จับคู่ด้วยอีเมล รันซ้ำได้ (PR #234) · นำเข้าและส่งออก CSV ของรายวิชาที่สอนและรายการในใบ ตรวจทีละแถวก่อนบันทึก และปฏิเสธไฟล์ของอาจารย์คนอื่น (PR #394, #398) · นำเข้ารูปจาก V1 (PR #427) · ยังไม่เชื่อมระบบทะเบียนโดยตรง</td></tr>
+  <tr><td><b>V1</b></td><td>Public output ไม่ต้อง login</td><td><code>docs/v1/V1_Final_Documentation_Architecture_Decisions_Demo_Evidence.md</code> · <code>evidence/data/RUN_RESULT.txt</code>: 22 คน, 12 คำเตือน, 0 ข้อผิดพลาด</td></tr>
+  <tr><td><b>V2</b></td><td>ฐานข้อมูลกลางที่จัดการได้</td><td>ย้ายข้อมูล V1 เข้า Aurora (PR #110), master data API (PR #86), นำเข้าอาจารย์ (PR #234) · เอกสาร <code>docs/v2/</code></td></tr>
+  <tr><td><b>V3</b></td><td>login หลายบทบาท และการตรวจรับรอง</td><td>Cognito และการตรวจสิทธิ์ (PR #244–#256) · audit log (PR #253) · บทบาท executive จากตำแหน่งหัวหน้าสาขา (PR #314) · เจ้าหน้าที่เป็นบัญชีแยก (PR #409)</td></tr>
+  <tr><td><b>V4</b></td><td>รวมและสรุประดับสาขาอย่างถูกต้อง</td><td>PR #267, #269, #275, #298, #407, #414 · ซ้อม TC1/TC2 กับข้อมูลสาธิต (PR #235, #243) · ยอดรวมรายปีเท่ากับแถวรวมของตารางรายคน</td></tr>
+  <tr><td><b>V5</b></td><td>สร้างและ deploy ซ้ำได้ด้วย IaC</td><td><code>infra/v2/*.yaml</code>, <code>scripts/deploy-all.sh</code>, <code>.github/workflows/ci.yml</code> และ <code>deploy.yml</code> (PR #322, #417) · ผลบนบัญชี AWS ใหม่: 4 stack, migration 001–018, seed อาจารย์ 22 คน, smoke test ผ่าน · รันซ้ำแล้วไม่สร้างข้อมูลซ้ำ</td></tr>
+  <tr><td><b>V6</b></td><td>วัด หา bottleneck ปรับปรุง ก่อน–หลัง และต้นทุน</td><td>PR #321: SQL ต่อ request 14 → 10, p95 ภายใต้โหลด 2,800 → 1,100 ms, throughput 13.6 → 19.1 req/s · PR #420: วัดบน AWS, ผลดิบ <code>evidence/v6/locust-*_stats.csv</code> · รายละเอียด <code>docs/v6-performance.md</code> (สรุปในหัวข้อ 4.6)</td></tr>
+  <tr><td><b>V7</b></td><td>ระบบรวมและการทบทวนสถาปัตยกรรม</td><td>รูปที่ 1, เหตุผลรายบริการ (3.1), trade-off (3.2), ค่าใช้จ่าย (3.3), การทบทวน 6 ด้าน (4.7)</td></tr>
+  <tr><td><b>Test</b></td><td>คุณภาพโค้ด</td><td>backend: pytest 1,829 ผ่าน, ข้าม 17 ข้อที่ต้องใช้ฐานข้อมูลจริง · ruff ผ่าน · CI ทุก PR: backend, frontend (lint, build), infrastructure (cfn-lint)</td></tr>
+</table>
+</section>
+</body></html>

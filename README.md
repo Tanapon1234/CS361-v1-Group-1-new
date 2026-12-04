@@ -12,6 +12,9 @@
 | V2 | Faculty Output Repository: FastAPI backend, Aurora, หน้า back-office | เสร็จ deploy แล้ว (legacy ไม่พัฒนาเพิ่ม) |
 | V3 | Secure Faculty Workspace: login, role, ตรวจสอบข้อมูล, audit log | เสร็จ deploy แล้ว ใช้งานจริง (`/api/v3`, `/public/v3`) |
 | V4 | Department Reporting & Aggregation: รายงานรวมระดับสาขา, มอบหมายผู้ตรวจ, อาจารย์ยืนยันรายการที่เจ้าหน้าที่กรอกแทน | เสร็จ deploy แล้ว |
+| V5 | Automation: VPC, Aurora, Cognito, Lambda สร้างด้วย CloudFormation และ deploy ทั้งระบบด้วยคำสั่งเดียว | เสร็จ deploy บนบัญชี AWS ใหม่ด้วยคำสั่งเดียวแล้ว |
+| V6 | Performance & Cost: วัดและปรับรายงานสาขา ทั้งในเครื่องและบน AWS | เสร็จ |
+| V7 | Integrated System: รวมทุกส่วน ทบทวน security, availability, scalability, performance, cost | เสร็จ ดูรายงานฉบับสมบูรณ์ |
 
 ติดตามงานที่เหลือได้ที่ GitHub issues ที่ยังเปิดอยู่
 
@@ -41,18 +44,32 @@
 - `staff` เห็น/ทำรายงานได้แค่สาขาตัวเอง ไม่มีสิทธิ์แก้ master data อีกต่อไป (admin เท่านั้น)
 - `staff` กรอกรายการภาระงานแทนอาจารย์ในสาขาเดียวกันได้ แต่รายการจะติดสถานะ "รอยืนยัน" จนกว่าอาจารย์เจ้าของจะกดยืนยันเอง
 - `admin` กำหนดบทบาท `staff` / `admin` ให้อาจารย์ได้ในแอป (`/manage/user-roles`) ไม่ต้องไปตั้ง Cognito group และมีผลทันที `executive` ได้จากการถือตำแหน่งหัวหน้าสาขา (`dept_chair`) ส่วน `reviewer` ได้จากการมอบหมายผู้ตรวจในรอบที่ยังเปิดอยู่
+- ภาพรวมสาขาของหัวหน้าสาขา: คะแนนรายคนแยกหมวดทีละรอบ ยอดรวมรายปี ดาวน์โหลด Excel ที่ยอดรวมเป็นสูตร
+- ใบภาระงานส่งออกเป็นแบบฟอร์ม Excel ของคณะและ PDF
+- บัญชีเจ้าหน้าที่เป็นบัญชีแยกชนิด (`lecturer.kind = 'staff'`) ไม่ใช่อาจารย์
+- นำเข้าและส่งออก CSV ของรายวิชาที่สอนและรายการในใบ ตรวจทีละแถวก่อนบันทึก
 - หัวหน้าสาขา (`executive`) มอบหมาย `reviewer` ↔ อาจารย์ที่ต้องตรวจได้ (`/manage/review-assignments`) คิวตรวจของ reviewer จะจำกัดตามที่มอบหมาย การมอบหมายผูกกับรอบประเมิน และหมดผลเมื่อรอบปิดหรือถึงกำหนดส่ง executive/admin เห็นคิวทั้งหมดเสมอ
 
+**V5**: deploy ทั้งระบบลงบัญชี AWS ว่างได้ด้วย `scripts/deploy-all.sh` (network → foundation → migrations → cognito → backend → data → smoke → frontend) ทุก PR ผ่าน CI รายละเอียดใน [docs/v5-automation.md](docs/v5-automation.md)
+
+**V6**: รายงานสาขาเป็น critical path ลด SQL ต่อ request จาก 14 เหลือ 10 และ p95 ภายใต้โหลดจาก 2,800 เหลือ 1,100 ms แล้ววัดซ้ำบน AWS พบข้อจำกัดคือโควตา Lambda และขนาด Aurora รายละเอียดใน [docs/v6-performance.md](docs/v6-performance.md)
+
+**V7**: รวมทุกส่วนและทบทวนสถาปัตยกรรม ค่าใช้จ่าย และข้อจำกัด อยู่ในรายงานฉบับสมบูรณ์ [docs/final-report/](docs/final-report/) และหลักฐานรายข้ออยู่ใน [docs/evidence-index.md](docs/evidence-index.md)
+
 ## สถาปัตยกรรม
+
+![Architecture](docs/final-report/architecture.svg)
 
 ```text
 Browser
   -> Next.js (frontend/)  Server Actions + httpOnly cookie, Cognito login ฝั่ง server
   -> API Gateway
-  -> Lambda (Mangum + FastAPI, backend/)  อยู่ใน VPC
-  -> Aurora PostgreSQL Serverless v2
-              |-> Secrets Manager (รหัสผ่าน database)
-              |-> S3 (รูปโปรไฟล์ CV ไฟล์หลักฐาน ผ่าน presigned URL)
+  -> Lambda (Mangum + FastAPI, backend/)  อยู่ใน VPC ของระบบ: subnet ส่วนตัว 2 AZ ไม่มี internet gateway ไม่มี NAT
+  -> Aurora PostgreSQL Serverless v2 (0-4 ACU หยุดเองเมื่อว่าง)
+              |-> Secrets Manager (รหัสผ่าน database) ผ่าน interface endpoint
+              |-> S3 (รูปโปรไฟล์ CV ไฟล์หลักฐาน) ผ่าน gateway endpoint
+Browser <-> S3 โดยตรงผ่าน presigned URL (endpoint ของ region) ไฟล์ไม่ผ่าน Lambda
+RDS Data API -> ใช้รัน migration, seed, load test จากนอก VPC
 Cognito User Pool  -> ออก ID token ให้ backend ตรวจ (RS256, JWKS)
 ```
 
@@ -64,12 +81,12 @@ backend แบ่งชั้น controller -> service -> DAO -> model และ
 |---|---|
 | `backend/` | FastAPI: `app/v2` และ `app/v3` (แต่ละชุดมี controller, service, DAO, DTO), tests, scripts |
 | `frontend/` | Next.js 16: หน้า public, `/login`, `/manage` |
-| `database/` | SQL migrations 001-006 และ seed |
-| `infra/v2/` | CloudFormation: foundation, backend API, Cognito |
-| `scripts/` | deploy, smoke test, import/migrate ข้อมูล V1 |
+| `database/` | SQL migrations 001-018 และ seed |
+| `infra/v2/` | CloudFormation: network (VPC), foundation, Cognito, backend API, role สำหรับ deploy จาก GitHub |
+| `scripts/` | deploy, smoke test, load test (`scripts/loadtest/`) |
 | `data/` | mapping, fixture, demo dataset |
 | `docs/` | เอกสารออกแบบ ข้อตัดสินใจ คู่มือทีม |
-| `evidence/` | หลักฐาน deploy/test |
+| `evidence/` | หลักฐาน deploy/test และผลวัด V6 |
 | `postman/` | collection สำหรับลองยิง API |
 
 ## เริ่มรันในเครื่อง
@@ -117,12 +134,12 @@ integration test ต้องตั้ง `TEST_DATABASE_URL` ชี้ไป Po
 
 ## Deploy บน AWS
 
-region `ap-southeast-1` ลำดับคือ foundation (Aurora, S3, secret) -> migration -> Cognito -> backend API -> frontend
+region `ap-southeast-1` ลำดับคือ network (VPC) -> foundation (Aurora, S3, secret) -> migration -> Cognito -> backend API -> data -> smoke -> frontend
 
 ```bash
 export FOUNDATION_PARAMS=infra/v2/parameters.dev.local.json   # สำเนาของ parameters.dev.example.json
 scripts/deploy-all.sh --dry-run    # ดูลำดับและ input ที่ขาด ไม่เรียก AWS
-scripts/deploy-all.sh              # foundation -> migrations -> cognito -> backend -> smoke
+scripts/deploy-all.sh              # network -> foundation -> migrations -> cognito -> backend -> data -> smoke
 ```
 
 ทุก PR ถูกตรวจด้วย CI (`.github/workflows/ci.yml`) ขั้นตอนที่ยังทำมือและเหตุผลดู [docs/v5-automation.md](docs/v5-automation.md) ส่วนแต่ละขั้นรันแยกได้ด้วย `scripts/setup-v2-aws-foundation.sh`, `deploy-v2-cognito.sh`, `deploy-v2-backend-api.sh`, `smoke-v2-backend-api.sh`
@@ -135,7 +152,7 @@ scripts/deploy-all.sh              # foundation -> migrations -> cognito -> back
 
 ## วิธีทำงาน
 
-- ทุกงานมี GitHub issue (milestone V2 หรือ V3) แตก branch จาก `develop` ชื่อ `<เลข issue>-<หัวข้อสั้นๆ>`
+- ทุกงานมี GitHub issue และ milestone ตามเวอร์ชัน (V1–V7) แตก branch จาก `develop` ชื่อ `<เลข issue>-<หัวข้อสั้นๆ>`
 - เปิด PR เข้า `develop` ใส่ `Closes #<เลข>` ถ้างานเสร็จจริง ใส่ `Refs #<เลข>` ถ้ายังต้องทดสอบบน AWS
 - `develop` -> `main` ทำเมื่อทีมตรวจแล้วเท่านั้น
 - แก้ schema ต้องเพิ่มไฟล์ migration ใหม่ ห้ามแก้ไฟล์เดิมที่รันไปแล้ว และอัปเดต model กับเอกสาร
@@ -146,7 +163,10 @@ scripts/deploy-all.sh              # foundation -> migrations -> cognito -> back
 |---|---|
 | backend, API, schema, ตัวอย่างเรียกใช้ | [backend/README.md](backend/README.md) |
 | frontend และตัวแปร environment | [frontend/README.md](frontend/README.md) |
+| รายงานฉบับสมบูรณ์ (Final Report) และ Evidence Index | [docs/final-report/](docs/final-report/), [docs/evidence-index.md](docs/evidence-index.md) |
 | รายงานระดับสาขา (V4) และ TC1/TC2 | [docs/v4-reporting.md](docs/v4-reporting.md) |
+| Automation และการ deploy (V5) | [docs/v5-automation.md](docs/v5-automation.md), [infra/v2/README.md](infra/v2/README.md) |
+| Performance และต้นทุน (V6) | [docs/v6-performance.md](docs/v6-performance.md) |
 | บทบาทและตารางสิทธิ์ | [docs/v2/permissions.md](docs/v2/permissions.md) |
 | ความปลอดภัย | [docs/v2/security.md](docs/v2/security.md) |
 | ต่อ database จาก Lambda | [docs/v2/backend-db-connection-decision.md](docs/v2/backend-db-connection-decision.md) |
