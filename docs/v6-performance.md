@@ -1,6 +1,41 @@
-# V6 Performance & Cost: รายงานระดับสาขา (#319)
+# V6 Performance & Cost: รายงานระดับสาขา (#319, #419)
 
 เลือก critical path หนึ่งเส้นคือ **รายงานสาขา** `GET /api/v3/departments/{id}/report` (FR7, FR8) เพราะเป็น read ที่หนักที่สุด รวมข้อมูลหลายอาจารย์หลายปีการศึกษาในคำขอเดียว
+
+## งานที่ทำและไฟล์ที่แก้
+
+V6 มีสอง issue ชื่อ issue ใช้แท็ก `[PERF]` ไม่ได้ขึ้นต้นด้วย V6
+
+| Issue | PR | merge เข้า develop | ขึ้น main | งาน |
+|---|---|---|---|---|
+| #319 | #321 | 2026-11-18 | #403 | ทำรายงานสาขาให้เร็วขึ้น และเพิ่ม load test ที่รันซ้ำได้ วัดบนเครื่อง |
+| #419 | #420 | 2026-12-03 | #423 | วัดรายงานเดียวกันซ้ำบนระบบที่ deploy บน AWS จริง ไม่แก้โค้ดแอป |
+
+### #319 (PR #321): แก้โค้ดรายงาน
+
+| ไฟล์ | แก้อะไร |
+|---|---|
+| `backend/app/v3/daos/sql/submission_dao.py` | query ของ `list_department_category_totals` เลือกแค่ 7 คอลัมน์ที่รายงานใช้ แทนการโหลด `Lecturer` ทั้งแถว และ `find_lecturers_with_department_data` รับช่วงปี คืน `(lecturer_id, year)` ใน query เดียว |
+| `backend/app/v3/daos/submission_dao.py` | เปลี่ยน signature ของสองเมธอดด้านบนให้ตรงกับ query ใหม่ |
+| `backend/app/v3/services/department_service.py` | อ่านผลเป็น tuple แทน entity และเรียกหาอาจารย์ที่มีข้อมูลครั้งเดียวทั้งช่วงปี แทนการวนเรียกทีละปี (SQL ต่อ request 14 เหลือ 10) |
+| `backend/tests/v3/unit/services/test_department_service.py` | ปรับ mock ให้ตรงกับรูปแบบใหม่ และเพิ่มเทสต์ของรายการ `missing` แบบ query เดียว |
+| `scripts/loadtest/seed.py` (ใหม่) | สร้างและลบข้อมูลทดสอบที่แท็กด้วยอีเมล `loadtest-*` |
+| `scripts/loadtest/locustfile.py` (ใหม่) | scenario ของ Locust: รายการ, รายละเอียด, รายงาน, บันทึก สัดส่วนราว 80:20 |
+| `docs/v6-performance.md` (ใหม่), `evidence/v6/locust-before_stats.csv`, `evidence/v6/locust-after_stats.csv` | เอกสารนี้และตัวเลขดิบก่อนและหลังแก้ |
+
+API, DTO และ migration ไม่เปลี่ยน ผู้เรียกสองเมธอดของ DAO มีแค่ `DepartmentService`
+
+### #419 (PR #420): วัดบน AWS
+
+| ไฟล์ | แก้อะไร |
+|---|---|
+| `scripts/loadtest/seed.py` | ใส่และลบข้อมูลผ่าน RDS Data API ได้ (`--cluster-arn`, `--secret-arn`) เพราะ Aurora อยู่ใน VPC ส่วน `--database-url` ยังใช้ได้ |
+| `scripts/loadtest/locustfile.py` | ผู้ใช้ที่คำขอแรกถูก throttle ทำงานต่อได้ ไม่หยุดเพราะ `KeyError` |
+| `scripts/deploy-all.sh` | `--skip network` ผ่าน preflight ได้เมื่อ stack network มีอยู่แล้ว ก่อนหน้านี้ redeploy เฉพาะ foundation ไม่ได้ |
+| `docs/v6-performance.md` | เพิ่มหัวข้อ "วัดบน AWS จริง" และวิธีรันซ้ำบน AWS |
+| `evidence/v6/locust-cloud-*` | ตัวเลขดิบของ Locust สี่รอบ: 30 ผู้ใช้ตอน Lambda เย็น, 30 ผู้ใช้ตอนอุ่น, 10 ผู้ใช้, 10 ผู้ใช้ที่ 4 ACU |
+
+นอกจากไฟล์ในรีโป ระหว่างวัดได้เพิ่มเพดาน Aurora ของระบบที่ deploy อยู่เป็น 4 ACU แต่ไฟล์พารามิเตอร์ในเครื่องยังเป็น 2 ถ้า deploy foundation ใหม่โดยไม่แก้ไฟล์นั้น เพดานจะกลับเป็น 2
 
 ## วิธีวัด
 
